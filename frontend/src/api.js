@@ -103,7 +103,7 @@ async function routeToSupabase(config) {
       p_full_name: body.full_name,
       p_role: body.role || "resident",
       p_flat_number: body.flat_number || null,
-      p_auto_approve: url === "/api/auth/register",
+      p_auto_approve: url === "/api/auth/register" || (body.role || "resident") !== "guard",
     });
   }
 

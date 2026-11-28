@@ -98,7 +98,11 @@ export default function Login() {
         full_name: signupData.full_name.trim(),
         email: signupData.email.trim(),
       });
-      setMessage("Account created successfully! Your account is pending Admin approval. Please contact the administrator to activate your account.");
+      setMessage(
+        signupData.role === "guard"
+          ? "Guard account created! Your account is pending Admin approval."
+          : "Resident account created! You can now sign in."
+      );
       setSignupData({ full_name: "", username: "", email: "", password: "", role: "resident", flat_number: "" });
       setIsSignUp(false);
     } catch (err) {
