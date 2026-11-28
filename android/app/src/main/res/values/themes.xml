@@ -1,6 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme matching Web Dashboard -->
-    <style name="Theme.VVAS" parent="Theme.Material3.DayNight.NoActionBar">
+    <!-- Base application theme matching Web Dashboard (Light-locked for consistent UI) -->
+    <style name="Theme.VVAS" parent="Theme.Material3.Light.NoActionBar">
         <!-- Primary brand color (Crimson Maroon) -->
         <item name="colorPrimary">@color/primary_crimson</item>
         <item name="colorOnPrimary">@color/white</item>

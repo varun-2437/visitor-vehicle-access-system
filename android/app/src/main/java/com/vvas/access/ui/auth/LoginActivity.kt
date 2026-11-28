@@ -171,36 +171,43 @@ class LoginActivity : AppCompatActivity() {
     private fun setupCreateAccountButton() {
         com.vvas.access.utils.AnimationUtils.addPressScale(binding.btnCreateAccount)
         binding.btnCreateAccount.setOnClickListener {
+            val dp = resources.displayMetrics.density
+            val padH = (20 * dp).toInt()
+            val padV = (12 * dp).toInt()
+            val fieldH = (44 * dp).toInt()
+            val gap = (8 * dp).toInt()
+
             val container = android.widget.LinearLayout(this).apply {
                 orientation = android.widget.LinearLayout.VERTICAL
-                setPadding(56, 32, 56, 12)
+                setPadding(padH, padV, padH, padV / 2)
             }
 
-            val etFullName = android.widget.EditText(this).apply {
-                hint = "Full Name *"
-                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PERSON_NAME
-            }
-            val etUsername = android.widget.EditText(this).apply {
-                hint = "Username *"
-                inputType = android.text.InputType.TYPE_CLASS_TEXT
-            }
-            val etEmail = android.widget.EditText(this).apply {
-                hint = "Email *"
-                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-            }
-            val etPassword = android.widget.EditText(this).apply {
-                hint = "Password (min 6 chars) *"
-                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            }
-            val etFlat = android.widget.EditText(this).apply {
-                hint = "Flat / Unit Number (e.g. A-204)"
-                inputType = android.text.InputType.TYPE_CLASS_TEXT
-            }
+            fun styledField(hintText: String, type: Int): android.widget.EditText =
+                android.widget.EditText(this).apply {
+                    hint = hintText
+                    inputType = type
+                    setBackgroundResource(com.vvas.access.R.drawable.bg_input_field)
+                    setTextColor(androidx.core.content.ContextCompat.getColor(this@LoginActivity, com.vvas.access.R.color.text_primary))
+                    setHintTextColor(androidx.core.content.ContextCompat.getColor(this@LoginActivity, com.vvas.access.R.color.text_muted))
+                    textSize = 14f
+                    setPadding((14 * dp).toInt(), 0, (14 * dp).toInt(), 0)
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                        fieldH
+                    ).apply { bottomMargin = gap }
+                }
+
+            val etFullName = styledField("Full Name *", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PERSON_NAME)
+            val etUsername = styledField("Username *", android.text.InputType.TYPE_CLASS_TEXT)
+            val etEmail = styledField("Email *", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+            val etPassword = styledField("Password (min 6 chars) *", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+            val etFlat = styledField("Flat / Unit Number (e.g. A-204)", android.text.InputType.TYPE_CLASS_TEXT)
 
             val roleLabel = android.widget.TextView(this).apply {
-                text = "Account Role:"
-                textSize = 13f
-                setPadding(0, 16, 0, 4)
+                text = "Account Role"
+                textSize = 12f
+                setTextColor(androidx.core.content.ContextCompat.getColor(this@LoginActivity, com.vvas.access.R.color.text_secondary))
+                setPadding(0, (4 * dp).toInt(), 0, (4 * dp).toInt())
             }
             val rgRole = android.widget.RadioGroup(this).apply {
                 orientation = android.widget.RadioGroup.VERTICAL
@@ -208,9 +215,11 @@ class LoginActivity : AppCompatActivity() {
             val rbResident = android.widget.RadioButton(this).apply {
                 text = "Resident (Instant Access)"
                 isChecked = true
+                setTextColor(androidx.core.content.ContextCompat.getColor(this@LoginActivity, com.vvas.access.R.color.text_primary))
             }
             val rbGuard = android.widget.RadioButton(this).apply {
                 text = "Guard (Requires Admin Approval)"
+                setTextColor(androidx.core.content.ContextCompat.getColor(this@LoginActivity, com.vvas.access.R.color.text_primary))
             }
             rgRole.addView(rbResident)
             rgRole.addView(rbGuard)
@@ -229,6 +238,7 @@ class LoginActivity : AppCompatActivity() {
 
             com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                 .setTitle("Create New Account")
+                .setIcon(com.vvas.access.R.drawable.ic_person)
                 .setView(container)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Create Account") { _, _ ->
