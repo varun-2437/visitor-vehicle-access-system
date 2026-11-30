@@ -130,6 +130,16 @@ class LoginActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
 
+            if (!BackendStatusMonitor.isInternetAvailable(this)) {
+                com.vvas.access.utils.AnimationUtils.shakeView(binding.btnSignIn)
+                Toast.makeText(
+                    this,
+                    "No internet connection. Please connect to Wi-Fi or mobile data.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@setOnClickListener
+            }
+
             performLogin(username, password)
         }
     }
@@ -159,8 +169,15 @@ class LoginActivity : AppCompatActivity() {
                 navigateToMain()
             } catch (e: Exception) {
                 com.vvas.access.utils.AnimationUtils.shakeView(binding.btnSignIn)
-                val errMsg = e.localizedMessage ?: "Login failed. Check server IP and credentials."
-                Toast.makeText(this@LoginActivity, "Login error: $errMsg", Toast.LENGTH_LONG).show()
+                val noNet = !BackendStatusMonitor.isInternetAvailable(this@LoginActivity) ||
+                    e is java.net.UnknownHostException ||
+                    e is java.net.ConnectException
+                val errMsg = if (noNet) {
+                    "No internet connection. Please connect to the internet and try again."
+                } else {
+                    "Login error: ${e.localizedMessage ?: "Check credentials."}"
+                }
+                Toast.makeText(this@LoginActivity, errMsg, Toast.LENGTH_LONG).show()
             } finally {
                 binding.btnSignIn.isEnabled = true
                 binding.progressBar.visibility = View.GONE
