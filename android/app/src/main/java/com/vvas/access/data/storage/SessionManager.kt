@@ -13,10 +13,34 @@ class SessionManager(context: Context) {
     companion object {
         private const val PREFS_NAME = "vvas_session_prefs"
         private const val KEY_SERVER_URL = "key_server_url"
+        private const val KEY_CAMERA_SERVER_URL = "key_camera_server_url"
         private const val KEY_AUTH_TOKEN = "key_auth_token"
         private const val KEY_USER_DATA = "key_user_data"
         const val DEFAULT_SERVER_URL = "https://dvwrtqhwzzwdgfanimnd.supabase.co/"
+        const val DEFAULT_CAMERA_SERVER_URL = "http://192.168.1.100:8000/"
     }
+
+    var cameraServerUrl: String
+        get() {
+            var url = prefs.getString(KEY_CAMERA_SERVER_URL, DEFAULT_CAMERA_SERVER_URL) ?: DEFAULT_CAMERA_SERVER_URL
+            if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                url = "http://$url"
+            }
+            if (!url.endsWith("/")) {
+                url = "$url/"
+            }
+            return url
+        }
+        set(value) {
+            var formatted = value.trim().ifEmpty { DEFAULT_CAMERA_SERVER_URL }
+            if (!formatted.startsWith("http://") && !formatted.startsWith("https://")) {
+                formatted = "http://$formatted"
+            }
+            if (!formatted.endsWith("/")) {
+                formatted = "$formatted/"
+            }
+            prefs.edit().putString(KEY_CAMERA_SERVER_URL, formatted).apply()
+        }
 
     var serverUrl: String
         get() {

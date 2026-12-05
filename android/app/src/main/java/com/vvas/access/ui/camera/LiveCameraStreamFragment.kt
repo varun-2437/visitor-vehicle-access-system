@@ -21,8 +21,15 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.common.HybridBinarizer
 import com.vvas.access.R
 import com.vvas.access.data.api.ApiClient
+import com.vvas.access.data.model.GateQrSubmitRequest
 import com.vvas.access.data.storage.SessionManager
 import com.vvas.access.databinding.FragmentLiveCameraStreamBinding
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +67,12 @@ class LiveCameraStreamFragment : Fragment() {
     private var snapRequested = AtomicBoolean(false)
     private var lastFrameSentMillis = 0L
     private var framesSentCount = 0
+    private var lastQrScanMillis = 0L
+    private var lastQrToken: String? = null
+    private var lastQrTokenMillis = 0L
+    private val qrReader = MultiFormatReader().apply {
+        setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE)))
+    }
 
     private val cameraPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -121,6 +134,36 @@ class LiveCameraStreamFragment : Fragment() {
             }
             bindCameraUseCases()
         }
+
+        val openCamServerConfig = View.OnClickListener {
+            val session = com.vvas.access.data.storage.SessionManager(requireContext())
+            val dp = resources.displayMetrics.density
+            val pad = (18 * dp).toInt()
+            val container = android.widget.LinearLayout(requireContext()).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                setPadding(pad, pad / 2, pad, 0)
+            }
+            val etUrl = android.widget.EditText(requireContext()).apply {
+                setText(session.cameraServerUrl)
+                hint = "http://192.168.1.100:8000/"
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+                setBackgroundResource(com.vvas.access.R.drawable.bg_input_field)
+                setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (10 * dp).toInt())
+            }
+            container.addView(etUrl)
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                .setTitle("ANPR Camera Server IP (LAN)")
+                .setMessage("Enter your laptop's FastAPI LAN URL (Option A) for live video & ANPR:")
+                .setView(container)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save") { _, _ ->
+                    session.cameraServerUrl = etUrl.text.toString()
+                    Toast.makeText(requireContext(), "Camera server set to ${session.cameraServerUrl}", Toast.LENGTH_SHORT).show()
+                }
+                .show()
+        }
+        binding.tvStreamStatusPill.setOnClickListener(openCamServerConfig)
+        binding.tvStreamSubInfo.setOnClickListener(openCamServerConfig)
     }
 
     private fun checkCameraPermission() {
@@ -143,6 +186,49 @@ class LiveCameraStreamFragment : Fragment() {
             bindCameraUseCases()
             notifyServerState("connected")
         }, ContextCompat.getMainExecutor(requireContext()))
+    }
+
+    private fun tryScanQrFromYPlane(imageProxy: ImageProxy): String? {
+        return try {
+            val plane = imageProxy.planes.firstOrNull() ?: return null
+            val buffer = plane.buffer
+            val data = ByteArray(buffer.remaining())
+            buffer.get(data)
+            buffer.rewind()
+            val width = imageProxy.width
+            val height = imageProxy.height
+            val source = PlanarYUVLuminanceSource(data, width, height, 0, 0, width, height, false)
+            val bitmap = BinaryBitmap(HybridBinarizer(source))
+            qrReader.decodeWithState(bitmap).text?.trim()
+        } catch (_: Exception) {
+            null
+        } finally {
+            qrReader.reset()
+        }
+    }
+
+    private fun submitGateQrToken(token: String) {
+        val ctx = context ?: return
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching {
+                ApiClient.getService(ctx).submitGateQrScan(GateQrSubmitRequest(token, "GateCam Mobile"))
+            }.onSuccess { res ->
+                withContext(Dispatchers.Main) {
+                    if (_binding == null) return@withContext
+                    if (res.submitted) {
+                        binding.layoutLivePlateOverlay.visibility = View.VISIBLE
+                        binding.tvDetectedPlateOverlay.text = "QR -> ${res.vehicleNumber ?: "PASS"}"
+                        binding.tvDetectedPlateSub.text = "Sent to Guard Web: ${res.visitorName ?: "Visitor"}"
+                        binding.tvDetectedPlateSub.setTextColor(Color.parseColor("#4ADE80"))
+                        if (!res.duplicate) {
+                            Toast.makeText(ctx, res.message, Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        Toast.makeText(ctx, res.message.ifEmpty { "Invalid QR pass" }, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
     }
 
     private fun bindCameraUseCases() {
@@ -206,6 +292,21 @@ class LiveCameraStreamFragment : Fragment() {
     private fun processCameraFrame(imageProxy: ImageProxy) {
         val isManualSnap = snapRequested.getAndSet(false)
         val now = System.currentTimeMillis()
+
+        // Lightweight QR code scan every ~400ms (works even if ANPR video stream is paused)
+        if (now - lastQrScanMillis >= 400L) {
+            lastQrScanMillis = now
+            val scannedToken = tryScanQrFromYPlane(imageProxy)
+            if (!scannedToken.isNullOrBlank()) {
+                val sameTokenRecent = scannedToken == lastQrToken && (now - lastQrTokenMillis < 5000L)
+                if (!sameTokenRecent) {
+                    lastQrToken = scannedToken
+                    lastQrTokenMillis = now
+                    submitGateQrToken(scannedToken)
+                }
+            }
+        }
+
         // Stream at ~8 FPS (120ms) for smooth live video without stalling on AI
         val dueForStreamFrame = isStreamingActive && (now - lastFrameSentMillis >= 120L)
 

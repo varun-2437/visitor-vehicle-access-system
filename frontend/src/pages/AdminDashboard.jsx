@@ -4,6 +4,7 @@ import Navbar from "../components/Navbar";
 import Toast from "../components/Toast";
 import CampusSketchBG from "../components/CampusSketchBG";
 import CampusVehicleStats from "../components/CampusVehicleStats";
+import RfidRegistryPanel from "../components/RfidRegistryPanel";
 import { formatDateTime, getDateKey, formatDateGroupHeader, formatPassId, getPresetDateRange } from "../utils/datetime";
 import { exportToCSV } from "../utils/exportCsv";
 import {
@@ -38,6 +39,7 @@ export default function AdminDashboard() {
   const [sortOrder, setSortOrder] = useState("id_asc");
   const [roleFilter, setRoleFilter] = useState("all");
   const [actionFilter, setActionFilter] = useState("all");
+  const [methodFilter, setMethodFilter] = useState("all");
   
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
@@ -324,6 +326,7 @@ export default function AdminDashboard() {
 
   const filteredLogs = sortData(logs.filter((log) => {
     if (actionFilter !== "all" && log.action !== actionFilter) return false;
+    if (methodFilter !== "all" && (log.access_method || "qr") !== methodFilter) return false;
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase().trim();
     const passIdStr = log.visitor_pass?.id ? formatPassId(log.visitor_pass.id).toLowerCase() : "";
@@ -488,6 +491,26 @@ export default function AdminDashboard() {
                   <option value="entry">Vehicle Entry Only</option>
                   <option value="exit">Vehicle Exit Only</option>
                 </select>
+                <select
+                  value={methodFilter}
+                  onChange={(e) => setMethodFilter(e.target.value)}
+                  style={{
+                    padding: "10px 14px",
+                    fontSize: "0.875rem",
+                    borderRadius: "var(--radius)",
+                    border: "1px solid var(--border)",
+                    background: "var(--bg-input)",
+                    color: "var(--text)",
+                    fontWeight: 500,
+                    cursor: "pointer"
+                  }}
+                >
+                  <option value="all">All Methods (RFID / ANPR / QR)</option>
+                  <option value="rfid">RFID Only</option>
+                  <option value="anpr">ANPR Only</option>
+                  <option value="qr">QR Pass Only</option>
+                  <option value="manual">Manual Entry Only</option>
+                </select>
               </div>
             )}
 
@@ -596,6 +619,13 @@ export default function AdminDashboard() {
             style={{ display: "flex", alignItems: "center", gap: "6px" }}
           >
             <KeyIcon size={16} /> Hardware API Keys
+          </button>
+          <button
+            className={`tab ${activeTab === "rfid" ? "active" : ""}`}
+            onClick={() => setActiveTab("rfid")}
+            style={{ display: "flex", alignItems: "center", gap: "6px" }}
+          >
+            <KeyIcon size={16} /> RFID Registry
           </button>
         </div>
 
@@ -833,11 +863,20 @@ export default function AdminDashboard() {
                           {displayedLogs.map((log) => (
                             <tr key={log.id}>
                               <td>{log.id}</td>
-                              <td>{log.visitor_pass?.id ? <span className="pass-id-tag">{formatPassId(log.visitor_pass.id)}</span> : "—"}</td>
-                              <td><span className={`badge badge-${log.action}`}>{log.action.toUpperCase()}</span></td>
-                              <td><strong>{log.visitor_pass?.visitor_name || "—"}</strong></td>
-                              <td><code>{log.visitor_pass?.vehicle_number || "—"}</code></td>
-                              <td>{log.visitor_pass?.purpose || "—"}</td>
+                              <td>
+                                {log.visitor_pass?.id ? (
+                                  <span className="pass-id-tag">{formatPassId(log.visitor_pass.id)}</span>
+                                ) : (
+                                  <span className="badge badge-approved">{(log.access_method || "rfid").toUpperCase()}</span>
+                                )}
+                              </td>
+                              <td>
+                                <span className={`badge badge-${log.action}`}>{log.action.toUpperCase()}</span>{" "}
+                                <span className="badge badge-not_inside" style={{ fontSize: "0.7rem" }}>{(log.access_method || "qr").toUpperCase()}</span>
+                              </td>
+                              <td><strong>{log.visitor_pass?.visitor_name || log.visitor_name || "—"}</strong></td>
+                              <td><code>{log.visitor_pass?.vehicle_number || log.vehicle_number || "—"}</code></td>
+                              <td>{log.visitor_pass?.purpose || (log.access_method === "rfid" ? "Pre-Registered RFID" : "—")}</td>
                               <td>{log.visitor_pass?.resident?.full_name || "—"} ({log.visitor_pass?.resident?.flat_number || "Gate"})</td>
                               <td>{log.guard?.full_name || "—"}</td>
                               <td>{formatDateTime(log.timestamp)}</td>
@@ -886,6 +925,10 @@ export default function AdminDashboard() {
               })
             )}
           </div>
+        )}
+
+        {activeTab === "rfid" && (
+          <RfidRegistryPanel canManage={true} onLogUpdate={fetchAdminData} />
         )}
 
         {activeTab === "apikeys" && (

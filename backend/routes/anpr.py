@@ -1004,3 +1004,43 @@ def get_sample_vehicles_for_testing(
             })
 
     return sample_list[:6]
+
+
+# ------------------------------------------------------------------------------
+# Ultrasonic Sensor Wake-Up Endpoint (Called by Raspberry Pi Pico W)
+# ------------------------------------------------------------------------------
+_ultrasonic_state = {
+    "active": False,
+    "distance_cm": None,
+    "triggered_at": 0.0,
+}
+
+
+@router.post("/ultrasonic-trigger")
+async def ultrasonic_trigger(payload: dict):
+    """Receives range trigger from Pico W HC-SR04 when a vehicle enters range."""
+    import time as _time
+    distance_cm = payload.get("distance_cm")
+    trigger = bool(payload.get("trigger", True))
+    _ultrasonic_state["active"] = trigger
+    _ultrasonic_state["distance_cm"] = distance_cm
+    _ultrasonic_state["triggered_at"] = _time.time() if trigger else 0.0
+    return {
+        "ok": True,
+        "anpr_awake": trigger,
+        "distance_cm": distance_cm,
+        "triggered_at": _ultrasonic_state["triggered_at"],
+    }
+
+
+@router.get("/ultrasonic-status")
+async def ultrasonic_status():
+    """Returns whether a vehicle was detected in ultrasonic range within the last 10s."""
+    import time as _time
+    age = _time.time() - (_ultrasonic_state["triggered_at"] or 0.0)
+    is_awake = bool(_ultrasonic_state["active"] and age <= 10.0)
+    return {
+        "anpr_awake": is_awake,
+        "distance_cm": _ultrasonic_state["distance_cm"],
+        "seconds_ago": round(age, 2) if _ultrasonic_state["triggered_at"] else None,
+    }

@@ -237,6 +237,58 @@ async function routeToSupabase(config) {
     return await callRpc("vvas_delete_api_key", { p_key_id: parseInt(deleteKeyMatch[1], 10) });
   }
 
+  // ── RFID Tag Registry & Verification ──
+  if (url === "/api/rfid/tags" && method === "get") {
+    return await callRpc("vvas_list_rfid_tags");
+  }
+  if (url === "/api/rfid/tags" && method === "post") {
+    return await callRpc("vvas_register_rfid_tag", {
+      p_tag_uid: body.tag_uid || "",
+      p_owner_name: body.owner_name || "",
+      p_vehicle_number: body.vehicle_number || "",
+      p_role_label: body.role_label || "Resident",
+      p_flat_or_dept: body.flat_or_dept || null,
+    });
+  }
+  const revokeRfidMatch = url.match(/^\/api\/rfid\/tags\/(\d+)\/revoke$/);
+  if (revokeRfidMatch && method === "post") {
+    return await callRpc("vvas_revoke_rfid_tag", {
+      p_tag_id: parseInt(revokeRfidMatch[1], 10),
+      p_revoke: body.revoke !== false,
+      p_reason: body.reason || "Revoked by Admin",
+    });
+  }
+  const deleteRfidMatch = url.match(/^\/api\/rfid\/tags\/(\d+)$/);
+  if (deleteRfidMatch && method === "delete") {
+    return await callRpc("vvas_delete_rfid_tag", { p_tag_id: parseInt(deleteRfidMatch[1], 10) });
+  }
+  if (url === "/api/rfid/verify" && method === "post") {
+    return await callRpc("vvas_verify_rfid", {
+      p_tag_uid: body.tag_uid || "",
+      p_action: body.action || null,
+    });
+  }
+
+  // ── GateCam -> Guard Web Approval QR Queue ──
+  if (url === "/api/gate-qr/submit" && method === "post") {
+    return await callRpc("vvas_submit_gate_qr_scan", {
+      p_qr_token: body.qr_token || "",
+      p_device_info: body.device_info || "GateCam",
+    });
+  }
+  if (url === "/api/gate-qr/pending" && method === "get") {
+    return await callRpc("vvas_get_pending_gate_qr_scans");
+  }
+  const resolveGateQrMatch = url.match(/^\/api\/gate-qr\/(\d+)\/resolve$/);
+  if (resolveGateQrMatch && method === "post") {
+    return await callRpc("vvas_resolve_gate_qr_scan", {
+      p_scan_id: parseInt(resolveGateQrMatch[1], 10),
+      p_approve: body.approve !== false,
+      p_guard_id: userId || 5,
+      p_action: body.action || null,
+    });
+  }
+
   return null; // Fall through to Python backend for /api/anpr/*
 }
 

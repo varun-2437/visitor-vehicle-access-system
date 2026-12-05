@@ -70,11 +70,55 @@ data class CampusStats(
 data class AccessLog(
     val id: Int,
     @SerializedName("visitor_pass_id") val visitorPassId: Int? = null,
+    @SerializedName("rfid_tag_id") val rfidTagId: Int? = null,
     @SerializedName("scanned_by") val scannedBy: Int? = null,
     val action: String = "entry", // "entry", "exit"
+    @SerializedName("access_method") val accessMethod: String? = "qr", // "rfid", "anpr", "qr", "manual"
+    @SerializedName("vehicle_number") val vehicleNumber: String? = null,
+    @SerializedName("visitor_name") val visitorName: String? = null,
     val timestamp: String = "",
     @SerializedName("visitor_pass") val visitorPass: VisitorPass? = null,
     val guard: User? = null
+)
+
+data class RfidTag(
+    val id: Int,
+    @SerializedName("tag_uid") val tagUid: String,
+    @SerializedName("owner_name") val ownerName: String,
+    @SerializedName("vehicle_number") val vehicleNumber: String,
+    @SerializedName("role_label") val roleLabel: String = "Resident",
+    @SerializedName("flat_or_dept") val flatOrDept: String? = null,
+    @SerializedName("is_active") val isActive: Boolean = true,
+    @SerializedName("revoked_reason") val revokedReason: String? = null,
+    @SerializedName("last_status") val lastStatus: String = "outside",
+    @SerializedName("last_scanned_at") val lastScannedAt: String? = null,
+    @SerializedName("created_at") val createdAt: String? = null
+)
+
+data class RegisterRfidRequest(
+    @SerializedName("tag_uid") val tagUid: String,
+    @SerializedName("owner_name") val ownerName: String,
+    @SerializedName("vehicle_number") val vehicleNumber: String,
+    @SerializedName("role_label") val roleLabel: String = "Resident",
+    @SerializedName("flat_or_dept") val flatOrDept: String? = null
+)
+
+data class RevokeRfidRequest(
+    val revoke: Boolean = true,
+    val reason: String = "Revoked by Admin"
+)
+
+data class VerifyRfidRequest(
+    @SerializedName("tag_uid") val tagUid: String,
+    val action: String? = null
+)
+
+data class VerifyRfidResponse(
+    val granted: Boolean = false,
+    @SerializedName("open_servo") val openServo: Boolean = false,
+    val message: String = "",
+    @SerializedName("owner_name") val ownerName: String? = null,
+    @SerializedName("vehicle_number") val vehicleNumber: String? = null
 )
 
 data class ANPRDetectResponse(
@@ -114,4 +158,19 @@ data class StreamStatusResponse(
     @SerializedName("stream_state") val streamState: String = "disconnected",
     @SerializedName("sender_username") val senderUsername: String? = null,
     @SerializedName("device_info") val deviceInfo: String? = null
+)
+
+data class GateQrSubmitRequest(
+    @SerializedName("qr_token") val qrToken: String,
+    @SerializedName("device_info") val deviceInfo: String = "GateCam Mobile"
+)
+
+data class GateQrSubmitResponse(
+    val submitted: Boolean = false,
+    val duplicate: Boolean = false,
+    @SerializedName("scan_id") val scanId: Int? = null,
+    @SerializedName("visitor_name") val visitorName: String? = null,
+    @SerializedName("vehicle_number") val vehicleNumber: String? = null,
+    @SerializedName("pass_status") val passStatus: String? = null,
+    val message: String = ""
 )

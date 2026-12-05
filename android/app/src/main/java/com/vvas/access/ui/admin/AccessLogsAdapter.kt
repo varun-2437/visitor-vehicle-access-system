@@ -32,7 +32,8 @@ class AccessLogsAdapter :
             val context = binding.root.context
             val isEntry = log.action.equals("entry", ignoreCase = true)
 
-            binding.tvLogActionBadge.text = log.action.uppercase()
+            val method = (log.accessMethod ?: "qr").uppercase()
+            binding.tvLogActionBadge.text = "${log.action.uppercase()} • $method"
             if (isEntry) {
                 binding.tvLogActionBadge.setBackgroundResource(R.drawable.bg_status_in_campus)
                 binding.tvLogActionBadge.setTextColor(ContextCompat.getColor(context, R.color.status_in_campus))
@@ -41,12 +42,13 @@ class AccessLogsAdapter :
                 binding.tvLogActionBadge.setTextColor(ContextCompat.getColor(context, R.color.status_exited))
             }
 
-            val plate = log.visitorPass?.vehicleNumber ?: "N/A"
+            val plate = log.visitorPass?.vehicleNumber ?: log.vehicleNumber ?: "N/A"
             binding.tvLogPlate.text = plate.uppercase()
 
-            val visitor = log.visitorPass?.visitorName ?: "Visitor"
-            val flat = log.visitorPass?.resident?.flatNumber ?: "Gate"
-            binding.tvLogVisitor.text = "$visitor ($flat) • ${log.visitorPass?.purpose ?: "General"}"
+            val visitor = log.visitorPass?.visitorName ?: log.visitorName ?: "Visitor"
+            val flat = log.visitorPass?.resident?.flatNumber ?: if (method == "RFID") "RFID Tag" else "Gate"
+            val purpose = log.visitorPass?.purpose ?: if (method == "RFID") "Pre-Registered RFID" else "General"
+            binding.tvLogVisitor.text = "$visitor ($flat) • $purpose"
 
             binding.tvLogTime.text = DateTimeUtils.formatTimeOnly(log.timestamp)
         }

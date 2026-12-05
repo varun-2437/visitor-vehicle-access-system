@@ -1,0 +1,23 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: vvas-backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      # Optional: set DATABASE_URL in .env to connect FastAPI ANPR service to Supabase Postgres
+      - DATABASE_URL=${DATABASE_URL:-sqlite:///./app.db}
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: vvas-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend

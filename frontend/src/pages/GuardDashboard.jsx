@@ -9,6 +9,7 @@ import { exportToCSV } from "../utils/exportCsv";
 import PrintablePassModal from "../components/PrintablePassModal";
 import CampusVehicleStats from "../components/CampusVehicleStats";
 import ANPRScannerSegment from "../components/ANPRScannerSegment";
+import RfidRegistryPanel from "../components/RfidRegistryPanel";
 import {
   KeyboardIcon,
   SearchIcon,
@@ -45,6 +46,7 @@ export default function GuardDashboard() {
   const [sortOrder, setSortOrder] = useState("date_desc"); // 'date_desc', 'date_asc', 'name_asc', 'name_desc'
   const [statusFilter, setStatusFilter] = useState("all"); // 'all', 'in_campus', 'not_inside', 'exited', 'expired'
   const [actionFilter, setActionFilter] = useState("all"); // 'all', 'entry', 'exit'
+  const [methodFilter, setMethodFilter] = useState("all"); // 'all', 'rfid', 'anpr', 'qr', 'manual'
   
   // Date Range & Time Filter state
   const [fromDate, setFromDate] = useState("");
@@ -68,6 +70,8 @@ export default function GuardDashboard() {
   // Today's lists state
   const [todayPasses, setTodayPasses] = useState([]);
   const [todayLogs, setTodayLogs] = useState([]);
+  const [pendingGateScans, setPendingGateScans] = useState([]);
+  const [resolvingScanId, setResolvingScanId] = useState(null);
   const [activeTab, setActiveTab] = useState("scanner"); // "scanner", "passes", "logs"
   const [visiblePassesCount, setVisiblePassesCount] = useState(10);
   const [visibleLogsCount, setVisibleLogsCount] = useState(10);
@@ -189,6 +193,46 @@ export default function GuardDashboard() {
       setVisibleLogsCount(10);
     } catch (err) {
       console.error("Failed to fetch today guard data:", err);
+    }
+  };
+
+  const fetchPendingGateScans = async () => {
+    try {
+      const res = await API.get("/api/gate-qr/pending");
+      setPendingGateScans(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      // Ignore transient polling errors
+    }
+  };
+
+  useEffect(() => {
+    fetchPendingGateScans();
+    const timer = setInterval(fetchPendingGateScans, 2500);
+    return () => clearInterval(timer);
+  }, []);
+
+  const handleResolveGateQr = async (scan, approve) => {
+    setResolvingScanId(scan.id);
+    try {
+      const actionType = (scan.pass_status === "in_campus" || scan.pass_status === "used") ? "exit" : "entry";
+      const res = await API.post(`/api/gate-qr/${scan.id}/resolve`, {
+        approve,
+        action: actionType,
+      });
+      const d = res.data || {};
+      setToast({
+        message: d.message || (approve ? "Gate QR approved!" : "Gate QR rejected."),
+        type: approve && d.approved ? "success" : "error",
+      });
+      setPendingGateScans((prev) => prev.filter((s) => s.id !== scan.id));
+      await fetchTodayData();
+    } catch (err) {
+      setToast({
+        message: err.response?.data?.detail || "Failed to process GateCam QR scan",
+        type: "error",
+      });
+    } finally {
+      setResolvingScanId(null);
     }
   };
 
@@ -481,6 +525,7 @@ export default function GuardDashboard() {
 
   const filteredLogs = sortData(todayLogs.filter((log) => {
     if (actionFilter !== "all" && log.action !== actionFilter) return false;
+    if (methodFilter !== "all" && (log.access_method || "qr") !== methodFilter) return false;
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase().trim();
     const passIdStr = log.visitor_pass?.id ? formatPassId(log.visitor_pass.id).toLowerCase() : "";
@@ -538,6 +583,82 @@ export default function GuardDashboard() {
           onSelectPasses={handleSelectTodayPasses}
         />
 
+        {/* Live GateCam QR Scans Awaiting Guard Approval */}
+        {pendingGateScans.length > 0 && (
+          <div
+            className="panel"
+            style={{
+              marginBottom: "18px",
+              border: "2px solid var(--primary, #a81b34)",
+              background: "rgba(168, 27, 52, 0.04)",
+              padding: "16px",
+              borderRadius: "var(--radius)",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px", flexWrap: "wrap", gap: "8px" }}>
+              <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: "8px", color: "var(--primary, #a81b34)" }}>
+                <QrTicketIcon size={18} /> Incoming GateCam QR Scans ({pendingGateScans.length})
+              </h3>
+              <span className="text-muted" style={{ fontSize: "0.8rem" }}>
+                Scanned by GateCam mobile • Approve or reject gate access
+              </span>
+            </div>
+            <div style={{ display: "grid", gap: "10px" }}>
+              {pendingGateScans.map((scan) => {
+                const isExit = scan.pass_status === "in_campus" || scan.pass_status === "used";
+                const isExpired = scan.pass_status === "expired";
+                return (
+                  <div
+                    key={scan.id}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: "12px",
+                      padding: "12px 14px",
+                      borderRadius: "10px",
+                      background: "var(--bg-card)",
+                      border: "1px solid var(--border)",
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                        <code style={{ fontWeight: 700, fontSize: "0.95rem" }}>{scan.vehicle_number || "NO PLATE"}</code>
+                        <strong>{scan.visitor_name || "Visitor"}</strong>
+                        <span className={`badge ${isExpired ? "badge-expired" : isExit ? "badge-approved" : "badge-not_inside"}`}>
+                          {(scan.pass_status || "not_inside").replace("_", " ").toUpperCase()}
+                        </span>
+                      </div>
+                      <div className="text-muted" style={{ fontSize: "0.82rem", marginTop: "4px" }}>
+                        Purpose: {scan.purpose || "Visit"} • Device: {scan.scanned_by_device} • {formatTimeOnly(scan.created_at)}
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", gap: "8px" }}>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={resolvingScanId === scan.id}
+                        onClick={() => handleResolveGateQr(scan, true)}
+                      >
+                        {resolvingScanId === scan.id ? "Processing..." : isExit ? "Approve Exit" : "Approve Entry"}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        disabled={resolvingScanId === scan.id}
+                        onClick={() => handleResolveGateQr(scan, false)}
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Dashboard Section Navigation Tabs */}
         <div className="tabs">
           <button
@@ -567,6 +688,13 @@ export default function GuardDashboard() {
             style={{ display: "flex", alignItems: "center", gap: "6px" }}
           >
             <LogsIcon size={16} /> Entry / Exit Logs ({filteredLogs.length})
+          </button>
+          <button
+            className={`tab ${activeTab === "rfid" ? "active" : ""}`}
+            onClick={() => setActiveTab("rfid")}
+            style={{ display: "flex", alignItems: "center", gap: "6px" }}
+          >
+            <QrTicketIcon size={16} /> RFID Registry
           </button>
         </div>
 
@@ -969,6 +1097,10 @@ export default function GuardDashboard() {
           </div>
         )}
 
+        {activeTab === "rfid" && (
+          <RfidRegistryPanel canManage={false} onLogUpdate={fetchTodayData} />
+        )}
+
         {/* Tab 3: Today's Entry / Exit Activity Logs */}
         {activeTab === "logs" && (
           <div className="panel">
@@ -1014,6 +1146,26 @@ export default function GuardDashboard() {
                     <option value="all">All Gate Actions</option>
                     <option value="entry">Vehicle Entry Only</option>
                     <option value="exit">Vehicle Exit Only</option>
+                  </select>
+                  <select
+                    value={methodFilter}
+                    onChange={(e) => setMethodFilter(e.target.value)}
+                    style={{
+                      padding: "10px 14px",
+                      fontSize: "0.875rem",
+                      borderRadius: "var(--radius)",
+                      border: "1px solid var(--border)",
+                      background: "var(--bg-input)",
+                      color: "var(--text)",
+                      fontWeight: 500,
+                      cursor: "pointer"
+                    }}
+                  >
+                    <option value="all">All Methods (RFID / ANPR / QR)</option>
+                    <option value="rfid">RFID Only</option>
+                    <option value="anpr">ANPR Only</option>
+                    <option value="qr">QR Pass Only</option>
+                    <option value="manual">Manual Entry Only</option>
                   </select>
                 </div>
 
@@ -1116,11 +1268,20 @@ export default function GuardDashboard() {
                         onClick={() => log.visitor_pass && setPrintPass(log.visitor_pass)}
                         title={log.visitor_pass ? "Click to view associated visitor pass badge" : undefined}
                       >
-                        <td>{log.visitor_pass?.id ? <span className="pass-id-tag">{formatPassId(log.visitor_pass.id)}</span> : "—"}</td>
-                        <td><span className={`badge badge-${log.action}`}>{log.action.toUpperCase()}</span></td>
-                        <td><code>{log.visitor_pass?.vehicle_number || "—"}</code></td>
-                        <td>{log.visitor_pass?.visitor_name || "—"}</td>
-                        <td>{log.visitor_pass?.purpose || "—"}</td>
+                        <td>
+                          {log.visitor_pass?.id ? (
+                            <span className="pass-id-tag">{formatPassId(log.visitor_pass.id)}</span>
+                          ) : (
+                            <span className="badge badge-approved">{(log.access_method || "rfid").toUpperCase()}</span>
+                          )}
+                        </td>
+                        <td>
+                          <span className={`badge badge-${log.action}`}>{log.action.toUpperCase()}</span>{" "}
+                          <span className="badge badge-not_inside" style={{ fontSize: "0.7rem" }}>{(log.access_method || "qr").toUpperCase()}</span>
+                        </td>
+                        <td><code>{log.visitor_pass?.vehicle_number || log.vehicle_number || "—"}</code></td>
+                        <td>{log.visitor_pass?.visitor_name || log.visitor_name || "—"}</td>
+                        <td>{log.visitor_pass?.purpose || (log.access_method === "rfid" ? "Pre-Registered RFID" : "—")}</td>
                         <td>{log.visitor_pass?.resident?.full_name || "—"} ({log.visitor_pass?.resident?.flat_number || "Gate"})</td>
                         <td>{log.guard?.full_name || "—"}</td>
                         <td>{formatDateTime(log.timestamp)}</td>

@@ -141,4 +141,35 @@ interface ApiService {
         @Field("device_info") deviceInfo: String,
         @Field("stream_mode") streamMode: String = "live_stream"
     ): StreamStatusResponse
+
+    // ── RFID Registry (Pre-Registered Users) ──
+    @GET("api/rfid/tags")
+    suspend fun getRfidTags(): List<RfidTag>
+
+    @POST("api/rfid/tags")
+    suspend fun registerRfidTag(
+        @Body request: RegisterRfidRequest
+    ): RfidTag
+
+    @POST("api/rfid/tags/{tag_id}/revoke")
+    suspend fun revokeRfidTag(
+        @Path("tag_id") tagId: Int,
+        @Body request: RevokeRfidRequest
+    ): RfidTag
+
+    @DELETE("api/rfid/tags/{tag_id}")
+    suspend fun deleteRfidTag(
+        @Path("tag_id") tagId: Int
+    ): okhttp3.ResponseBody
+
+    @POST("api/rfid/verify")
+    suspend fun verifyRfid(
+        @Body request: VerifyRfidRequest
+    ): VerifyRfidResponse
+
+    // ── GateCam -> Guard Web Approval QR Queue ──
+    @POST("api/gate-qr/submit")
+    suspend fun submitGateQrScan(
+        @Body request: GateQrSubmitRequest
+    ): GateQrSubmitResponse
 }

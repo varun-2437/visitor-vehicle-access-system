@@ -26,6 +26,22 @@ object ApiClient {
 
             val authInterceptor = Interceptor { chain ->
                 val original = chain.request()
+                val path = original.url.encodedPath
+
+                // Route /api/anpr/* calls directly to the LAN FastAPI Camera Server (Option A)
+                if (path.contains("/api/anpr/")) {
+                    val camBase = sessionManager.cameraServerUrl.trimEnd('/')
+                    val query = original.url.encodedQuery?.let { "?$it" } ?: ""
+                    val camReqBuilder = original.newBuilder()
+                        .url("$camBase$path$query")
+                        .header("Accept", "application/json")
+                        .header("User-Agent", "VVAS-Android-Client/2.0")
+                    sessionManager.authToken?.let { token ->
+                        camReqBuilder.header("Authorization", "Bearer $token")
+                    }
+                    return@Interceptor chain.proceed(camReqBuilder.build())
+                }
+
                 val requestBuilder = original.newBuilder()
 
                 val isSupabase = baseUrl.contains("supabase.co")
@@ -182,6 +198,48 @@ object ApiClient {
                         path.endsWith("/api/admin/logs") || path.endsWith("/api/qr/today-logs") -> {
                             "vvas_api_get_logs" to JSONObject().apply {
                                 put("p_all_time", true)
+                            }
+                        }
+                        path.endsWith("/api/rfid/tags") && original.method.equals("GET", true) -> {
+                            "vvas_list_rfid_tags" to JSONObject()
+                        }
+                        path.endsWith("/api/rfid/tags") && original.method.equals("POST", true) -> {
+                            val src = readBodyJson()
+                            "vvas_register_rfid_tag" to JSONObject().apply {
+                                put("p_tag_uid", src.optString("tag_uid"))
+                                put("p_owner_name", src.optString("owner_name"))
+                                put("p_vehicle_number", src.optString("vehicle_number"))
+                                put("p_role_label", src.optString("role_label", "Resident"))
+                                put("p_flat_or_dept", src.optString("flat_or_dept", ""))
+                            }
+                        }
+                        path.contains("/api/rfid/tags/") && path.endsWith("/revoke") -> {
+                            val tid = path.split("/").dropLast(1).lastOrNull()?.toIntOrNull() ?: 0
+                            val src = readBodyJson()
+                            "vvas_revoke_rfid_tag" to JSONObject().apply {
+                                put("p_tag_id", tid)
+                                put("p_revoke", src.optBoolean("revoke", true))
+                                put("p_reason", src.optString("reason", "Revoked by Admin"))
+                            }
+                        }
+                        path.matches(Regex(".*/api/rfid/tags/\\d+$")) && original.method.equals("DELETE", true) -> {
+                            val tid = path.split("/").lastOrNull()?.toIntOrNull() ?: 0
+                            "vvas_delete_rfid_tag" to JSONObject().apply { put("p_tag_id", tid) }
+                        }
+                        path.endsWith("/api/rfid/verify") && original.method.equals("POST", true) -> {
+                            val src = readBodyJson()
+                            "vvas_verify_rfid" to JSONObject().apply {
+                                put("p_tag_uid", src.optString("tag_uid"))
+                                if (src.has("action") && !src.isNull("action")) {
+                                    put("p_action", src.optString("action"))
+                                }
+                            }
+                        }
+                        path.endsWith("/api/gate-qr/submit") && original.method.equals("POST", true) -> {
+                            val src = readBodyJson()
+                            "vvas_submit_gate_qr_scan" to JSONObject().apply {
+                                put("p_qr_token", src.optString("qr_token"))
+                                put("p_device_info", src.optString("device_info", "GateCam Mobile"))
                             }
                         }
                         else -> null to null

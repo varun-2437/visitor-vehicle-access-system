@@ -94,11 +94,20 @@ class MainActivity : AppCompatActivity() {
         binding.tvTopUserRole.text = "$roleLabel • v${BuildConfig.VERSION_NAME}"
 
         if (role == "guard" || role == "admin") {
+            binding.btnTopRfid.visibility = View.VISIBLE
+            binding.btnTopRfid.setOnClickListener {
+                com.vvas.access.utils.RfidRegistryDialog.show(
+                    this,
+                    lifecycleScope,
+                    canManage = (role == "admin")
+                )
+            }
             binding.btnTopCamera.visibility = View.VISIBLE
             binding.btnTopCamera.setOnClickListener {
                 binding.bottomNav.selectedItemId = R.id.nav_camera_feed
             }
         } else {
+            binding.btnTopRfid.visibility = View.GONE
             binding.btnTopCamera.visibility = View.GONE
         }
 

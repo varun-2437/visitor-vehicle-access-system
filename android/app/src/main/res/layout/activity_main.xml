@@ -60,6 +60,26 @@
                 android:layout_height="0dp"
                 android:layout_weight="1" />
 
+            <!-- Pre-Registered RFID Registry (Guard & Admin only) -->
+            <LinearLayout
+                android:id="@+id/btnTopRfid"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_top_pill_btn"
+                android:clickable="true"
+                android:contentDescription="RFID Registry"
+                android:focusable="true"
+                android:gravity="center"
+                android:visibility="gone">
+
+                <ImageView
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:contentDescription="RFID Registry"
+                    android:src="@drawable/ic_rfid" />
+            </LinearLayout>
+
             <!-- Live ANPR Camera Feed Shortcut (Guard & Admin only) -->
             <LinearLayout
                 android:id="@+id/btnTopCamera"
