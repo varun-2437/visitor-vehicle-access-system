@@ -93,9 +93,15 @@ class MainActivity : AppCompatActivity() {
         val roleLabel = user?.role?.uppercase() ?: "USER"
         binding.tvTopUserRole.text = "$roleLabel • v${BuildConfig.VERSION_NAME}"
 
+        binding.btnTopOptions.setOnClickListener {
+            val isVisible = binding.layoutExpandableOptions.visibility == View.VISIBLE
+            binding.layoutExpandableOptions.visibility = if (isVisible) View.GONE else View.VISIBLE
+        }
+
         if (role == "guard" || role == "admin") {
             binding.btnTopRfid.visibility = View.VISIBLE
             binding.btnTopRfid.setOnClickListener {
+                binding.layoutExpandableOptions.visibility = View.GONE
                 com.vvas.access.utils.RfidRegistryDialog.show(
                     this,
                     lifecycleScope,
@@ -104,6 +110,7 @@ class MainActivity : AppCompatActivity() {
             }
             binding.btnTopCamera.visibility = View.VISIBLE
             binding.btnTopCamera.setOnClickListener {
+                binding.layoutExpandableOptions.visibility = View.GONE
                 binding.bottomNav.selectedItemId = R.id.nav_camera_feed
             }
         } else {
@@ -111,7 +118,22 @@ class MainActivity : AppCompatActivity() {
             binding.btnTopCamera.visibility = View.GONE
         }
 
+        if (role == "guard" || role == "admin" || role == "camera") {
+            binding.btnTopQrScan.visibility = View.VISIBLE
+            binding.btnTopQrScan.setOnClickListener {
+                binding.layoutExpandableOptions.visibility = View.GONE
+                if (role == "camera") {
+                    binding.bottomNav.selectedItemId = R.id.nav_gate_qr_scanner
+                } else {
+                    replaceFragment(com.vvas.access.ui.camera.GateQrScannerFragment())
+                }
+            }
+        } else {
+            binding.btnTopQrScan.visibility = View.GONE
+        }
+
         binding.btnTopPassword.setOnClickListener {
+            binding.layoutExpandableOptions.visibility = View.GONE
             PasswordChangeDialog.show(this, lifecycleScope)
         }
 
@@ -184,6 +206,10 @@ class MainActivity : AppCompatActivity() {
                 }
                 R.id.nav_camera_feed -> {
                     replaceFragment(LiveCameraStreamFragment())
+                    true
+                }
+                R.id.nav_gate_qr_scanner -> {
+                    replaceFragment(com.vvas.access.ui.camera.GateQrScannerFragment())
                     true
                 }
                 R.id.nav_account_profile -> {

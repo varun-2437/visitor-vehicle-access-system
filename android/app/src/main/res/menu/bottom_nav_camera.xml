@@ -5,6 +5,10 @@
         android:icon="@drawable/ic_videocam"
         android:title="Live Feed" />
     <item
+        android:id="@+id/nav_gate_qr_scanner"
+        android:icon="@drawable/ic_qr_code"
+        android:title="QR Scan" />
+    <item
         android:id="@+id/nav_account_profile"
         android:icon="@drawable/ic_person"
         android:title="Account" />
