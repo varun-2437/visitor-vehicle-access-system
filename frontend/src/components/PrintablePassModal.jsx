@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import QRCode from "qrcode";
 import { formatDateTime, formatPassId } from "../utils/datetime";
 import {
@@ -100,7 +101,7 @@ export default function PrintablePassModal({ pass, onClose, hostInfo, onMarkExit
     cls: "status-not_inside",
   };
 
-  return (
+  return createPortal(
     <div className="printable-pass-overlay" onClick={onClose}>
       <div
         className="printable-pass-modal"
@@ -280,6 +281,7 @@ export default function PrintablePassModal({ pass, onClose, hostInfo, onMarkExit
           </p>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -469,8 +469,8 @@ export default function ResidentDashboard() {
 
       {/* Selected Pass Details & Exit/Entry QR Modal */}
       {selectedPass && (
-        <div className="modal-overlay" onClick={() => setSelectedPass(null)} style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.5)", display: "flex", justifyContent: "center", alignItems: "center", zIndex: 1000, padding: "20px" }}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "24px", maxWidth: "480px", width: "100%", position: "relative", boxShadow: "0 10px 25px rgba(0,0,0,0.15)" }}>
+        <div className="modal-overlay" onClick={() => setSelectedPass(null)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", justifyContent: "center", alignItems: "center", zIndex: 9999, padding: "20px" }}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "24px", maxWidth: "480px", width: "100%", maxHeight: "calc(100vh - 40px)", overflowY: "auto", position: "relative", boxShadow: "0 10px 25px rgba(0,0,0,0.15)" }}>
             <button className="btn-close" onClick={() => setSelectedPass(null)} style={{ position: "absolute", top: "16px", right: "16px", background: "none", border: "none", cursor: "pointer" }}><CloseIcon size={18} /></button>
             
             <h3 style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
