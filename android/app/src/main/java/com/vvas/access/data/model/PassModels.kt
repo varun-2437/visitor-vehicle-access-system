@@ -174,3 +174,19 @@ data class GateQrSubmitResponse(
     @SerializedName("pass_status") val passStatus: String? = null,
     val message: String = ""
 )
+
+data class RfidHardwareJobRequest(
+    val command: String, // "read" or "write"
+    @SerializedName("payload_text") val payloadText: String? = null,
+    @SerializedName("block_addr") val blockAddr: Int = 4
+)
+
+data class RfidHardwareJobResponse(
+    val id: Int = 0,
+    val command: String = "read",
+    @SerializedName("payload_text") val payloadText: String? = null,
+    val status: String = "pending", // "pending", "completed", "failed"
+    @SerializedName("result_uid") val resultUid: String? = null,
+    @SerializedName("result_data") val resultData: String? = null,
+    val message: String = ""
+)

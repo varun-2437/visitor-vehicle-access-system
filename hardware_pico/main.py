@@ -86,7 +86,10 @@ def main():
     print("[VVAS Pico] System Ready. Waiting for RFID tags or vehicle in ultrasonic range...")
 
     while True:
-        # 1. Check RFID Tag Access (Pre-registered vehicles)
+        # 1. Check for Admin Read / Write / Rewrite hardware jobs
+        rfid_controller.process_pending_hardware_job()
+
+        # 2. Check RFID Tag Access (Direct tap-to-enter / tap-to-exit)
         rfid_controller.check_and_process()
 
         # 2. Check Ultrasonic Sensor (Only wake ANPR when vehicle is within defined range)

@@ -6,6 +6,9 @@ export default function RfidRegistryPanel({ canManage = true, onLogUpdate }) {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [msg, setMsg] = useState({ type: "", text: "" });
+  const [hwBusy, setHwBusy] = useState(false);
+  const [writeText, setWriteText] = useState("");
+  const [lastRead, setLastRead] = useState(null);
   const [form, setForm] = useState({
     tag_uid: "",
     owner_name: "",
@@ -30,31 +33,116 @@ export default function RfidRegistryPanel({ canManage = true, onLogUpdate }) {
     fetchTags();
   }, []);
 
-  const handleRegister = async (e) => {
+  const runHardwareJob = async (command, payloadText = "") => {
+    setHwBusy(true);
+    setMsg({
+      type: "success",
+      text:
+        command === "read"
+          ? "Tap an RFID card on the Pico RC522 reader within 15 seconds..."
+          : `Tap an RFID card on the Pico RC522 reader to write '${payloadText}'...`,
+    });
+    try {
+      const created = await API.post("/api/rfid/jobs", {
+        command,
+        payload_text: payloadText,
+        block_addr: 4,
+      });
+      const jobId = created.data?.id;
+      for (let i = 0; i < 16; i++) {
+        await new Promise((r) => setTimeout(r, 1200));
+        const poll = await API.get(`/api/rfid/jobs/${jobId}`);
+        const job = poll.data;
+        if (job?.status === "completed") {
+          setLastRead(job);
+          if (command === "read" && job.result_uid) {
+            setForm((f) => ({
+              ...f,
+              tag_uid: job.result_uid,
+              vehicle_number: f.vehicle_number || (job.result_data || "").toUpperCase(),
+            }));
+          }
+          setMsg({
+            type: "success",
+            text: `Pico Hardware: ${job.message} (UID: ${job.result_uid}${job.result_data ? ` • Data: ${job.result_data}` : ""})`,
+          });
+          setHwBusy(false);
+          return;
+        }
+        if (job?.status === "failed") {
+          setMsg({ type: "error", text: job.message || "Hardware job failed/timed out" });
+          setHwBusy(false);
+          return;
+        }
+      }
+      setMsg({ type: "error", text: "Timed out waiting for Pico W response. Ensure Pico main.py is running." });
+    } catch (err) {
+      setMsg({ type: "error", text: err.response?.data?.detail || err.message || "Failed to send hardware job" });
+    } finally {
+      setHwBusy(false);
+    }
+  };
+
+  const handleAddOrUpdate = async (e) => {
     e.preventDefault();
     setMsg({ type: "", text: "" });
     try {
       await API.post("/api/rfid/tags", form);
-      setMsg({ type: "success", text: `RFID tag ${form.tag_uid.toUpperCase()} registered for ${form.vehicle_number.toUpperCase()}` });
+      setMsg({
+        type: "success",
+        text: `RFID tag ${form.tag_uid.toUpperCase()} added/updated for ${form.vehicle_number.toUpperCase()} (Tap-to-Enter active)`,
+      });
       setForm({ tag_uid: "", owner_name: "", vehicle_number: "", role_label: "Resident", flat_or_dept: "" });
       fetchTags();
     } catch (err) {
-      setMsg({ type: "error", text: err.response?.data?.detail || err.message || "Failed to register RFID tag" });
+      setMsg({ type: "error", text: err.response?.data?.detail || err.message || "Failed to save RFID tag" });
     }
   };
 
-  const handleRevokeToggle = async (tag) => {
+  const handleRewriteTag = async (tag) => {
+    const newPlate = window.prompt(
+      `Rewrite Vehicle Plate / Data (max 16 chars) for ${tag.owner_name} (${tag.tag_uid}):`,
+      tag.vehicle_number
+    );
+    if (!newPlate || !newPlate.trim()) return;
+    const cleanPlate = newPlate.trim().toUpperCase().slice(0, 16);
+    try {
+      await API.post("/api/rfid/tags", {
+        tag_uid: tag.tag_uid,
+        owner_name: tag.owner_name,
+        vehicle_number: cleanPlate,
+        role_label: tag.role_label,
+        flat_or_dept: tag.flat_or_dept || "",
+      });
+      fetchTags();
+      const alsoPhysical = window.confirm(
+        `Database updated to ${cleanPlate}.\n\nAlso rewrite '${cleanPlate}' onto the physical RFID card Block 4 via Pico W?`
+      );
+      if (alsoPhysical) {
+        await runHardwareJob("write", cleanPlate);
+      } else {
+        setMsg({ type: "success", text: `Updated ${tag.tag_uid} to ${cleanPlate}` });
+      }
+    } catch (err) {
+      setMsg({ type: "error", text: err.response?.data?.detail || "Failed to rewrite RFID tag" });
+    }
+  };
+
+  const handleAccessToggle = async (tag) => {
     const revoke = tag.is_active;
     let reason = "";
     if (revoke) {
-      reason = window.prompt(`Reason for revoking RFID access for ${tag.owner_name} (${tag.tag_uid}):`, "Access Revoked by Admin");
+      reason = window.prompt(
+        `Reason for removing RFID access for ${tag.owner_name} (${tag.tag_uid}):`,
+        "Access Removed by Admin"
+      );
       if (reason === null) return;
     }
     try {
       await API.post(`/api/rfid/tags/${tag.id}/revoke`, { revoke, reason });
       setMsg({
         type: "success",
-        text: revoke ? `Access revoked for ${tag.tag_uid}` : `Access restored for ${tag.tag_uid}`,
+        text: revoke ? `Access removed for ${tag.tag_uid}` : `Access granted for ${tag.tag_uid}`,
       });
       fetchTags();
     } catch (err) {
@@ -62,30 +150,31 @@ export default function RfidRegistryPanel({ canManage = true, onLogUpdate }) {
     }
   };
 
-  const handleDelete = async (tag) => {
-    if (!window.confirm(`Permanently remove RFID tag ${tag.tag_uid} (${tag.owner_name})?`)) return;
+  const handleRemoveRfid = async (tag) => {
+    if (!window.confirm(`Remove RFID tag ${tag.tag_uid} (${tag.owner_name}) permanently?`)) return;
     try {
       await API.delete(`/api/rfid/tags/${tag.id}`);
+      setMsg({ type: "success", text: `Removed RFID tag ${tag.tag_uid}` });
       fetchTags();
     } catch {
-      setMsg({ type: "error", text: "Failed to delete RFID tag" });
+      setMsg({ type: "error", text: "Failed to remove RFID tag" });
     }
   };
 
-  const handleSimulateScan = async (tag) => {
+  const handleSimulateTap = async (tag) => {
     try {
       const res = await API.post("/api/rfid/verify", { tag_uid: tag.tag_uid });
       const d = res.data;
       setMsg({
         type: d.granted ? "success" : "error",
         text: d.granted
-          ? `Servo 1 OPENED: ${d.message}`
+          ? `TAP ENTRY/EXIT LOGGED (Servo 1 OPEN): ${d.message}`
           : `ACCESS DENIED (Servo Closed): ${d.message}`,
       });
       fetchTags();
       if (onLogUpdate) onLogUpdate();
     } catch (err) {
-      setMsg({ type: "error", text: err.response?.data?.detail || "RFID verification failed" });
+      setMsg({ type: "error", text: err.response?.data?.detail || "RFID tap verification failed" });
     }
   };
 
@@ -104,9 +193,9 @@ export default function RfidRegistryPanel({ canManage = true, onLogUpdate }) {
     <div className="dashboard-card" style={{ padding: "1.25rem" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "1rem" }}>
         <div>
-          <h3 style={{ margin: 0 }}>Pre-Registered RFID Tag Registry</h3>
+          <h3 style={{ margin: 0 }}>Pre-Registered RFID Registry (Tap-to-Enter)</h3>
           <p className="text-muted" style={{ margin: "4px 0 0", fontSize: "0.85rem" }}>
-            Dedicated list for pre-registered RFID tag holders (separate from visitor passes &amp; general users).
+            Registered &amp; active RFID holders tap once at the gate for instant entry/exit logging.
           </p>
         </div>
         <input
@@ -126,48 +215,85 @@ export default function RfidRegistryPanel({ canManage = true, onLogUpdate }) {
       )}
 
       {canManage && (
-        <form onSubmit={handleRegister} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "10px", marginBottom: "1.25rem", padding: "12px", borderRadius: "10px", border: "1px solid var(--border-color, #e5e7eb)" }}>
-          <input
-            className="form-control"
-            placeholder="Tag UID (e.g. A1B2C3D4) *"
-            value={form.tag_uid}
-            onChange={(e) => setForm({ ...form, tag_uid: e.target.value.toUpperCase() })}
-            required
-          />
-          <input
-            className="form-control"
-            placeholder="Owner Full Name *"
-            value={form.owner_name}
-            onChange={(e) => setForm({ ...form, owner_name: e.target.value })}
-            required
-          />
-          <input
-            className="form-control"
-            placeholder="Vehicle Plate (e.g. TN01AB1234) *"
-            value={form.vehicle_number}
-            onChange={(e) => setForm({ ...form, vehicle_number: e.target.value.toUpperCase() })}
-            required
-          />
-          <select
-            className="form-control"
-            value={form.role_label}
-            onChange={(e) => setForm({ ...form, role_label: e.target.value })}
-          >
-            <option value="Resident">Resident</option>
-            <option value="Faculty">Faculty</option>
-            <option value="Staff">Staff</option>
-            <option value="VIP">VIP</option>
-          </select>
-          <input
-            className="form-control"
-            placeholder="Flat / Dept (optional)"
-            value={form.flat_or_dept}
-            onChange={(e) => setForm({ ...form, flat_or_dept: e.target.value })}
-          />
-          <button type="submit" className="btn btn-primary">
-            + Register RFID Tag
-          </button>
-        </form>
+        <>
+          {/* Physical Card Read & Write / Rewrite Bar (via Pico W) */}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center", marginBottom: "1rem", padding: "12px", borderRadius: "10px", background: "var(--bg-input, #f8fafc)", border: "1px solid var(--border-color, #e5e7eb)" }}>
+            <strong style={{ fontSize: "0.85rem" }}>Physical Card Read / Write (Pico RC522):</strong>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              disabled={hwBusy}
+              onClick={() => runHardwareJob("read")}
+            >
+              {hwBusy ? "Waiting for tap..." : "Read Physical Card"}
+            </button>
+            <input
+              className="form-control"
+              style={{ maxWidth: "200px" }}
+              maxLength={16}
+              placeholder="Data to write (max 16 chars)"
+              value={writeText}
+              onChange={(e) => setWriteText(e.target.value.toUpperCase())}
+            />
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={hwBusy || !writeText.trim()}
+              onClick={() => runHardwareJob("write", writeText.trim())}
+            >
+              Write / Rewrite Card
+            </button>
+            {lastRead?.result_uid && (
+              <span className="text-muted" style={{ fontSize: "0.8rem" }}>
+                Last Card: <code>{lastRead.result_uid}</code> {lastRead.result_data ? `• "${lastRead.result_data}"` : ""}
+              </span>
+            )}
+          </div>
+
+          {/* Add / Register RFID Form */}
+          <form onSubmit={handleAddOrUpdate} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(155px, 1fr))", gap: "10px", marginBottom: "1.25rem", padding: "12px", borderRadius: "10px", border: "1px solid var(--border-color, #e5e7eb)" }}>
+            <input
+              className="form-control"
+              placeholder="Tag UID (e.g. A1B2C3D4) *"
+              value={form.tag_uid}
+              onChange={(e) => setForm({ ...form, tag_uid: e.target.value.toUpperCase() })}
+              required
+            />
+            <input
+              className="form-control"
+              placeholder="Owner Full Name *"
+              value={form.owner_name}
+              onChange={(e) => setForm({ ...form, owner_name: e.target.value })}
+              required
+            />
+            <input
+              className="form-control"
+              placeholder="Vehicle Plate *"
+              value={form.vehicle_number}
+              onChange={(e) => setForm({ ...form, vehicle_number: e.target.value.toUpperCase() })}
+              required
+            />
+            <select
+              className="form-control"
+              value={form.role_label}
+              onChange={(e) => setForm({ ...form, role_label: e.target.value })}
+            >
+              <option value="Resident">Resident</option>
+              <option value="Faculty">Faculty</option>
+              <option value="Staff">Staff</option>
+              <option value="VIP">VIP</option>
+            </select>
+            <input
+              className="form-control"
+              placeholder="Flat / Dept (optional)"
+              value={form.flat_or_dept}
+              onChange={(e) => setForm({ ...form, flat_or_dept: e.target.value })}
+            />
+            <button type="submit" className="btn btn-primary">
+              + Add RFID
+            </button>
+          </form>
+        </>
       )}
 
       {loading ? (
@@ -205,35 +331,42 @@ export default function RfidRegistryPanel({ canManage = true, onLogUpdate }) {
                   </td>
                   <td>
                     {tag.is_active ? (
-                      <span className="badge badge-approved">ACTIVE</span>
+                      <span className="badge badge-approved">ACCESS ACTIVE</span>
                     ) : (
-                      <span className="badge badge-expired" title={tag.revoked_reason || "Revoked"}>REVOKED</span>
+                      <span className="badge badge-expired" title={tag.revoked_reason || "Removed"}>ACCESS REMOVED</span>
                     )}
                   </td>
                   <td style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                     <button
                       type="button"
                       className="btn btn-sm btn-outline"
-                      onClick={() => handleSimulateScan(tag)}
-                      title="Simulate Pico RFID scan"
+                      onClick={() => handleSimulateTap(tag)}
+                      title="Simulate direct RFID tap entry/exit"
                     >
-                      Test Scan
+                      Tap Entry/Exit
                     </button>
                     {canManage && (
                       <>
                         <button
                           type="button"
                           className={`btn btn-sm ${tag.is_active ? "btn-danger" : "btn-primary"}`}
-                          onClick={() => handleRevokeToggle(tag)}
+                          onClick={() => handleAccessToggle(tag)}
                         >
-                          {tag.is_active ? "Revoke" : "Restore"}
+                          {tag.is_active ? "Remove Access" : "Give Access"}
                         </button>
                         <button
                           type="button"
                           className="btn btn-sm btn-outline"
-                          onClick={() => handleDelete(tag)}
+                          onClick={() => handleRewriteTag(tag)}
                         >
-                          Delete
+                          Rewrite
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline"
+                          onClick={() => handleRemoveRfid(tag)}
+                        >
+                          Remove RFID
                         </button>
                       </>
                     )}

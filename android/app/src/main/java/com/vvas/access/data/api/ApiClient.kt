@@ -242,6 +242,18 @@ object ApiClient {
                                 put("p_device_info", src.optString("device_info", "GateCam Mobile"))
                             }
                         }
+                        path.endsWith("/api/rfid/jobs") && original.method.equals("POST", true) -> {
+                            val src = readBodyJson()
+                            "vvas_create_rfid_job" to JSONObject().apply {
+                                put("p_command", src.optString("command", "read"))
+                                put("p_payload_text", src.optString("payload_text", ""))
+                                put("p_block_addr", src.optInt("block_addr", 4))
+                            }
+                        }
+                        path.matches(Regex(".*/api/rfid/jobs/\\d+$")) && original.method.equals("GET", true) -> {
+                            val jid = path.split("/").lastOrNull()?.toIntOrNull() ?: 0
+                            "vvas_get_rfid_job" to JSONObject().apply { put("p_job_id", jid) }
+                        }
                         else -> null to null
                     }
 

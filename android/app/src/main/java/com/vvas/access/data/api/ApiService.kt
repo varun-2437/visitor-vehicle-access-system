@@ -172,4 +172,15 @@ interface ApiService {
     suspend fun submitGateQrScan(
         @Body request: GateQrSubmitRequest
     ): GateQrSubmitResponse
+
+    // ── Pico W Physical RFID Read / Write Jobs ──
+    @POST("api/rfid/jobs")
+    suspend fun createRfidJob(
+        @Body request: RfidHardwareJobRequest
+    ): RfidHardwareJobResponse
+
+    @GET("api/rfid/jobs/{job_id}")
+    suspend fun getRfidJob(
+        @Path("job_id") jobId: Int
+    ): RfidHardwareJobResponse
 }

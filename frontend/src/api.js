@@ -268,6 +268,17 @@ async function routeToSupabase(config) {
       p_action: body.action || null,
     });
   }
+  if (url === "/api/rfid/jobs" && method === "post") {
+    return await callRpc("vvas_create_rfid_job", {
+      p_command: body.command || "read",
+      p_payload_text: body.payload_text || null,
+      p_block_addr: body.block_addr || 4,
+    });
+  }
+  const getRfidJobMatch = url.match(/^\/api\/rfid\/jobs\/(\d+)$/);
+  if (getRfidJobMatch && method === "get") {
+    return await callRpc("vvas_get_rfid_job", { p_job_id: parseInt(getRfidJobMatch[1], 10) });
+  }
 
   // ── GateCam -> Guard Web Approval QR Queue ──
   if (url === "/api/gate-qr/submit" && method === "post") {
