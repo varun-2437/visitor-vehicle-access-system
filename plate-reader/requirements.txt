@@ -1,0 +1,7 @@
+Flask==3.1.3
+Pillow==13.0.0
+ultralytics==8.4.231
+torch==2.15.0
+transformers==5.18.0
+huggingface-hub==2.6.0
+safetensors==0.8.0

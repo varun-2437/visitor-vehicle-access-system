@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plate history</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner"><a class="history-link" href="{{ url_for('index') }}">Back to Plate Reader</a></div>
+  </header>
+  <main>
+    <div class="intro">
+      <h1>Plate history</h1>
+      <p>Saved registrations, OCR confidence scores, and plate crops.</p>
+    </div>
+    <form class="history-sort" action="{{ url_for('history') }}" method="get">
+      <label for="history-sort">Sort by</label>
+      <select id="history-sort" name="sort">
+        {% for value, (label, _) in sort_options.items() %}
+          <option value="{{ value }}"{% if value == sort %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <button class="secondary" type="submit">Apply</button>
+    </form>
+    {% if records %}
+      <div class="history-grid">
+        {% for record in records %}
+          <article class="panel">
+            <div class="crop"><img src="{{ url_for('history_crop', record_id=record.id) }}" alt="Plate crop for {{ record.tag }}" loading="lazy"></div>
+            <h2 class="plate-number">{{ record.tag }}</h2>
+            <p class="plate-confidence">Confidence {{ record.confidence }}/100</p>
+            <p class="muted">{{ 'Camera' if record.source == 'camera' else 'Photo' }} · <time datetime="{{ record.created_at }}">{{ record.created_at[:10] }} {{ record.created_at[11:19] }} UTC</time></p>
+          </article>
+        {% endfor %}
+      </div>
+      <nav class="history-pages" aria-label="Plate history pages">
+        {% if page > 1 %}<a class="history-link" href="{{ url_for('history', page=page-1, sort=sort) }}">Previous page</a>{% endif %}
+        {% if has_more %}<a class="history-link" href="{{ url_for('history', page=page+1, sort=sort) }}">Next page</a>{% endif %}
+      </nav>
+    {% else %}
+      <p class="muted">No saved results on this page.</p>
+    {% endif %}
+  </main>
+</body>
+</html>

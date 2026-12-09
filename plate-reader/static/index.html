@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8f4">
+  <title>Indian Number Plate Reader</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/camera.js" type="module"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <span class="brand-mark" aria-hidden="true"><span class="plate-icon"></span></span>
+      <span class="brand">Plate Reader</span>
+      <span class="local"><span aria-hidden="true"></span> Local processing</span>
+      <a class="history-link" href="/history">History</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="intro">
+      <h1>Indian number<br class="desktop-break"> plate reader</h1>
+      <p>Read registration numbers from vehicle photos or a live camera.</p>
+    </div>
+
+    <div class="mode-switch" role="group" aria-label="Reader mode">
+      <button type="button" id="photos-mode" aria-pressed="true" aria-controls="photos-workspace">Upload photos</button>
+      <button type="button" id="camera-mode" aria-pressed="false" aria-controls="camera-workspace">Live camera</button>
+    </div>
+
+    <div class="workspace" id="photos-workspace">
+      <section class="panel" aria-labelledby="upload-title">
+        <h2 id="upload-title">Vehicle photos</h2>
+        <form id="upload-form">
+          <input id="photo" name="photo" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple hidden>
+          <div class="drop-zone" id="drop-zone">
+            <div class="upload-content" id="upload-content">
+              <span class="upload-icon" aria-hidden="true">↑</span>
+              <strong>Drop vehicle photos here</strong>
+              <span class="muted">JPG, PNG or WebP · Up to 15 MB per photo</span>
+              <button class="secondary" id="browse" type="button">Choose photos</button>
+            </div>
+            <div id="previews" class="previews" hidden></div>
+          </div>
+
+          <div class="file-details" id="file-details" hidden>
+            <span id="selection-count"></span>
+            <button class="text-button" id="replace" type="button">Change photos</button>
+          </div>
+
+          <button class="primary" id="read" type="submit" disabled><span id="read-label">Read plates</span><span class="arrow" aria-hidden="true">→</span></button>
+        </form>
+      </section>
+
+      <section class="panel result-panel" aria-labelledby="result-title">
+        <h2 id="result-title">Plate results</h2>
+        <p id="status" class="visually-hidden" role="status"></p>
+        <p id="batch-summary" class="batch-summary" hidden></p>
+        <div class="empty-result" id="empty-result">
+          <span class="empty-icon" aria-hidden="true"><span class="plate-icon"></span></span>
+          <strong id="result-state">Waiting for photos</strong>
+          <span class="muted" id="result-detail">Each result will show the plate crop and registration number.</span>
+        </div>
+        <div class="results" id="results"></div>
+      </section>
+    </div>
+
+    <div class="workspace" id="camera-workspace" hidden>
+      <section class="panel" aria-labelledby="camera-title">
+        <div class="camera-header">
+          <h2 id="camera-title">Camera preview</h2>
+          <button class="primary camera-toggle" id="camera-toggle" type="button">Start camera</button>
+        </div>
+        <p class="muted camera-status" id="camera-status" role="status">Point the camera at a vehicle’s number plate.</p>
+        <div class="camera-preview">
+          <div id="camera-placeholder" class="camera-placeholder">
+            <span class="plate-icon" aria-hidden="true"></span>
+            <span>Camera off</span>
+          </div>
+          <video id="camera-video" autoplay muted playsinline aria-label="Live camera preview" hidden></video>
+        </div>
+        <label class="speech-option" id="speech-option" hidden>
+          <input type="checkbox" id="speak-plates"> Speak confirmed plates
+        </label>
+      </section>
+
+      <section class="panel result-panel" aria-labelledby="live-result-title">
+        <h2 id="live-result-title">Confirmed plates</h2>
+        <p id="camera-announcement" class="visually-hidden" role="status"></p>
+        <div class="empty-result" id="camera-empty">
+          <span class="empty-icon" aria-hidden="true"><span class="plate-icon"></span></span>
+          <strong>Waiting for a confirmed plate</strong>
+          <span class="muted">A registration appears after two of the last three frames agree.</span>
+        </div>
+        <div class="results" id="camera-results"></div>
+      </section>
+    </div>
+  </main>
+
+  <template id="photo-template">
+    <section class="photo-result">
+      <h3></h3>
+      <p class="photo-note muted" hidden></p>
+      <div class="plates"></div>
+    </section>
+  </template>
+
+  <template id="camera-template">
+    <section class="photo-result camera-result">
+      <p class="muted capture-meta"><span></span> · <time></time></p>
+      <div class="confirmed-plate"></div>
+      <p class="muted camera-error save-status" role="status" hidden></p>
+      <details class="camera-snapshot">
+        <summary>View camera snapshot</summary>
+        <img alt="Camera frame used to confirm this registration" loading="lazy">
+      </details>
+    </section>
+  </template>
+
+  <template id="plate-template">
+    <article class="plate-result">
+      <div class="crop"><img alt="Detected number plate"></div>
+      <div class="result-caption">
+        <div class="number-block">
+          <span class="field-label">Registration number</span>
+          <p class="plate-number"></p>
+          <p class="plate-confidence" title="OCR confidence estimate"></p>
+        </div>
+        <button class="secondary copy" type="button">Copy</button>
+      </div>
+      <p class="review" hidden>Check the characters against the plate crop.</p>
+    </article>
+  </template>
+</body>
+</html>
