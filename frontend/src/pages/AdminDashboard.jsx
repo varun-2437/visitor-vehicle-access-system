@@ -928,7 +928,7 @@ export default function AdminDashboard() {
         )}
 
         {activeTab === "rfid" && (
-          <RfidRegistryPanel canManage={true} onLogUpdate={fetchAdminData} />
+          <RfidRegistryPanel canManage={true} onLogUpdate={fetchLogs} />
         )}
 
         {activeTab === "apikeys" && (

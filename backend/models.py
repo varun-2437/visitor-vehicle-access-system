@@ -77,9 +77,10 @@ class AccessLog(Base):
     __tablename__ = "access_logs"
 
     id = Column(Integer, primary_key=True, index=True)
-    visitor_pass_id = Column(Integer, ForeignKey("visitor_passes.id"), nullable=False)
-    scanned_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    visitor_pass_id = Column(Integer, ForeignKey("visitor_passes.id"), nullable=True)
+    scanned_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     action = Column(SAEnum(LogAction), nullable=False)
+    access_method = Column(String, default="qr")
     timestamp = Column(DateTime, default=datetime.utcnow)
 
     # Relationships

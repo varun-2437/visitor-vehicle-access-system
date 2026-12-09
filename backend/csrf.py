@@ -12,6 +12,7 @@ class CSRFMiddleware(BaseHTTPMiddleware):
             "/api/auth/signup",
             "/api/csrf-token",
             "/api/anpr/detect-frame",
+            "/api/anpr/ultrasonic-trigger",
             "/docs",
             "/openapi.json",
             "/redoc",

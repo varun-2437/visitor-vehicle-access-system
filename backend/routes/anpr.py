@@ -171,6 +171,34 @@ def run_anpr_inference(
         model_name = "Simulator / Manual Override"
 
     elif image_bytes and len(image_bytes) > 0:
+        # ── Tier 0: Plate Reader HTTP Service (YOLOv8 + TrOCR on :7860) ──
+        plate_reader_url = os.getenv("PLATE_READER_URL", "http://127.0.0.1:7860/api/v1/plates")
+        if plate_reader_url:
+            try:
+                import requests as _requests
+                pr_resp = _requests.post(
+                    plate_reader_url,
+                    files={"photo": ("snapshot.jpg", image_bytes, "image/jpeg")},
+                    data={"mode": "photo" if allow_slow_ocr else "camera"},
+                    timeout=(2, 30),
+                )
+                if pr_resp.ok:
+                    pr_data = pr_resp.json()
+                    cands = pr_data.get("plates") or []
+                    if len(cands) == 1:
+                        cand_plate = cands[0]
+                        cand_conf = float((pr_data.get("confidence") or {}).get(cand_plate, 0)) / 100.0
+                        return {
+                            "plate": cand_plate,
+                            "confidence": cand_conf,
+                            "processing_time_ms": round((time.time() - start_time) * 1000, 2),
+                            "model_name": "Plate Reader (YOLOv8 + TrOCR)",
+                            "preview_base64": None,
+                            "success": True,
+                        }
+            except Exception as e:
+                print(f"[Plate Reader Service Note]: {e}")
+
         try:
             import cv2
             import numpy as np
@@ -308,11 +336,13 @@ async def detect_vehicle_plate(
     matching_pass = None
 
     all_passes = db.query(VisitorPass).all()
+    now_utc = datetime.utcnow()
     for p in all_passes:
         if p.vehicle_number and normalize_plate_string(p.vehicle_number) == clean_detected:
-            matching_pass = p
-            # Prefer active pass inside or not inside over expired/exited
-            if p.status in [PassStatus.not_inside, PassStatus.in_campus, PassStatus.approved]:
+            is_active_status = p.status in [PassStatus.not_inside, PassStatus.in_campus, PassStatus.approved]
+            not_expired = (p.expires_at is None or p.expires_at >= now_utc or p.status == PassStatus.in_campus)
+            if is_active_status and not_expired:
+                matching_pass = p
                 break
 
     pass_found = matching_pass is not None
@@ -382,6 +412,7 @@ def log_anpr_entry_exit(
             visitor_pass_id=target_pass.id,
             scanned_by=current_user.id,
             action=data.action,
+            access_method="anpr",
         )
         db.add(log)
         db.commit()
@@ -420,6 +451,7 @@ def log_anpr_entry_exit(
         visitor_pass_id=new_pass.id,
         scanned_by=current_user.id,
         action=data.action,
+        access_method="anpr",
     )
     db.add(log)
     db.commit()

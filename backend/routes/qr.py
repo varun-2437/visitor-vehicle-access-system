@@ -262,6 +262,34 @@ def manual_vehicle_entry(
         if res:
             resident_id = res.id
 
+    # For manual EXIT, close the existing open in_campus visit instead of creating a duplicate pass
+    if data.action == "exit" and data.vehicle_number:
+        clean_plate = data.vehicle_number.strip().upper()
+        existing_pass = (
+            db.query(VisitorPass)
+            .filter(
+                VisitorPass.vehicle_number == clean_plate,
+                VisitorPass.status.in_([PassStatus.in_campus, PassStatus.used]),
+            )
+            .order_by(VisitorPass.id.desc())
+            .first()
+        )
+        if existing_pass:
+            existing_pass.status = PassStatus.exited
+            log = AccessLog(
+                visitor_pass_id=existing_pass.id,
+                scanned_by=current_user.id,
+                action="exit",
+            )
+            db.add(log)
+            db.commit()
+            db.refresh(existing_pass)
+            return QRVerifyResponse(
+                valid=True,
+                message=f"✅ Manual EXIT logged for Vehicle {clean_plate}",
+                visitor_pass=existing_pass,
+            )
+
     # Create instant visitor pass
     visitor_pass = VisitorPass(
         visitor_name=data.visitor_name,
