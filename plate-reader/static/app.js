@@ -117,11 +117,52 @@ export function renderPlate(plate, announcement = status) {
   return fragment;
 }
 
-function renderPhotoResult(file, {plates, error}) {
+export async function markPlates(file, plates) {
+  const photo = await createImageBitmap(file, {imageOrientation: "from-image"});
+  const scale = Math.min(1, 1600 / Math.max(photo.width, photo.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(photo.width * scale);
+  canvas.height = Math.round(photo.height * scale);
+  const context = canvas.getContext("2d");
+  context.drawImage(photo, 0, 0, canvas.width, canvas.height);
+  photo.close();
+
+  const fontSize = Math.max(14, Math.round(canvas.width / 65));
+  const padding = Math.ceil(fontSize / 4);
+  context.font = "bold " + fontSize + "px sans-serif";
+  context.textBaseline = "top";
+  context.lineWidth = Math.max(2, Math.round(fontSize / 6));
+  context.strokeStyle = "#35f44b";
+  for (const {bounds, number} of plates) {
+    if (!bounds || !number) continue;
+    const [x1, y1, x2, y2] = bounds.map((coordinate, index) => coordinate * (index % 2 ? canvas.height : canvas.width));
+    context.strokeRect(x1, y1, x2 - x1, y2 - y1);
+    const width = Math.min(canvas.width, Math.ceil(context.measureText(number).width) + padding * 2);
+    const height = fontSize + padding * 2;
+    const x = Math.max(0, Math.min(x1, canvas.width - width));
+    const y = y1 >= height ? y1 - height : Math.min(y2, canvas.height - height);
+    context.fillStyle = "#142017";
+    context.fillRect(x, y, width, height);
+    context.fillStyle = "#35f44b";
+    context.fillText(number, x + padding, y + padding, Math.max(1, width - padding * 2));
+  }
+  return canvas.toDataURL("image/jpeg", 0.91);
+}
+
+async function renderPhotoResult(file, {plates, error}) {
   const fragment = photoTemplate.content.cloneNode(true);
   fragment.querySelector("h3").textContent = file.name;
   if (plates.length) {
     fragment.querySelector(".plates").append(...plates.map((plate) => renderPlate(plate)));
+    if (plates.some((plate) => plate.bounds)) {
+      const annotated = fragment.querySelector(".annotated-photo");
+      try {
+        annotated.src = await markPlates(file, plates);
+        annotated.hidden = false;
+      } catch (error) {
+        console.warn("Could not annotate the vehicle photo", error);
+      }
+    }
   } else {
     const note = fragment.querySelector(".photo-note");
     note.textContent = error || "No valid registration read from this photo.";
@@ -188,7 +229,7 @@ form.addEventListener("submit", async (event) => {
     for (const [index, photo] of photos.entries()) {
       setSummary("Reading photo " + (index + 1) + " of " + photos.length + "…");
       const result = await readPhoto(photo);
-      renderPhotoResult(photo.file, result);
+      await renderPhotoResult(photo.file, result);
       platesFound += result.plates.length;
       if (result.error) failedPhotos++;
     }

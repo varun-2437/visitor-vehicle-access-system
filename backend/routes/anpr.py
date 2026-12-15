@@ -171,9 +171,9 @@ def run_anpr_inference(
         model_name = "Simulator / Manual Override"
 
     elif image_bytes and len(image_bytes) > 0:
-        # ── Tier 0: Plate Reader HTTP Service (YOLOv8 + TrOCR on :7860) ──
+        # ── Tier 0: Plate Reader HTTP Service (YOLOv8 + TrOCR on :7860, snapshot-only) ──
         plate_reader_url = os.getenv("PLATE_READER_URL", "http://127.0.0.1:7860/api/v1/plates")
-        if plate_reader_url:
+        if plate_reader_url and allow_slow_ocr:
             try:
                 import requests as _requests
                 pr_resp = _requests.post(

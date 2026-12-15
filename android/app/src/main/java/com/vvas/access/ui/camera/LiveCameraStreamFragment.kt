@@ -321,7 +321,7 @@ class LiveCameraStreamFragment : Fragment() {
         }
 
         lastFrameSentMillis = now
-        val runAnprNow = isManualSnap && !isStreamingActive
+        val runAnprNow = isManualSnap
         val targetWidth = if (runAnprNow) 960 else 640
         val jpegQuality = if (runAnprNow) 80 else 60
 

@@ -226,6 +226,7 @@ h2 { margin: 0 0 19px; font-size: 1.125rem; letter-spacing: -.025em; }
 .photo-result h3 { margin: 0 0 10px; font-size: .92rem; overflow-wrap: anywhere; }
 .photo-note { margin: 0; }
 .photo-note.error { color: #9f3023; }
+.annotated-photo { display: block; width: 100%; max-height: 360px; object-fit: contain; background: #18201d; border-radius: 10px; margin: 0 0 12px; }
 .plates { display: grid; gap: 16px; }
 .photo-result + .photo-result, .plate-result + .plate-result { border-top: 1px solid var(--border); padding-top: 16px; }
 .crop {

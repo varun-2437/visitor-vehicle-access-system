@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from sqlalchemy import text
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from database import engine, Base, SessionLocal
@@ -13,6 +14,12 @@ from routes.anpr import router as anpr_router
 from csrf import CSRFMiddleware, router as csrf_router
 
 # ─── Create App ───
+try:
+    with engine.begin() as _conn:
+        _conn.execute(text("ALTER TABLE access_logs ADD COLUMN access_method VARCHAR DEFAULT 'qr'"))
+except Exception:
+    pass
+
 app = FastAPI(
     title="Visitor Vehicle Access System",
     description="Backend API for smart visitor vehicle access with QR codes and ANPR",

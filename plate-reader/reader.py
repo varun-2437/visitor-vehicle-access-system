@@ -187,9 +187,9 @@ class PlateReader:
                     crop, reading, needs_review = self.compare_reads(image, region, crop, reading)
                 if reading.number:
                     result = self.format_result(crop, region[0].score, reading, needs_review)
+                    x1, y1, x2, y2 = region[0].bounds
+                    result["bounds"] = [x1 / image.width, y1 / image.height, x2 / image.width, y2 / image.height]
                     if camera:
-                        x1, y1, x2, y2 = region[0].bounds
-                        result["bounds"] = [x1 / image.width, y1 / image.height, x2 / image.width, y2 / image.height]
                         result["complete"] = True
                     results.append(result)
             return results

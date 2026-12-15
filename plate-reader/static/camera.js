@@ -1,4 +1,4 @@
-import {postPhoto, renderPlate} from "./app.js";
+import {markPlates, postPhoto, renderPlate} from "./app.js";
 
 const photosMode = document.querySelector("#photos-mode");
 const cameraMode = document.querySelector("#camera-mode");
@@ -298,13 +298,20 @@ function showCapture(run, reading, matches) {
 
   const url = URL.createObjectURL(reading.blob);
   snapshotURLs.set(card, url);
-  card.querySelector(".camera-snapshot img").src = url;
+  const snapshot = card.querySelector(".camera-snapshot img");
+  snapshot.src = url;
+  markPlates(reading.blob, [reading.plate]).then((marked) => {
+    if (snapshotURLs.get(card) !== url) return;
+    snapshot.src = marked;
+    URL.revokeObjectURL(url);
+    snapshotURLs.delete(card);
+  }).catch((error) => console.warn("Could not annotate the camera snapshot", error));
   results.prepend(fragment);
   emptyResult.hidden = true;
 
   if (results.children.length > retainedCaptures) {
     const oldest = results.lastElementChild;
-    URL.revokeObjectURL(snapshotURLs.get(oldest));
+    if (snapshotURLs.has(oldest)) URL.revokeObjectURL(snapshotURLs.get(oldest));
     snapshotURLs.delete(oldest);
     oldest.remove();
   }
