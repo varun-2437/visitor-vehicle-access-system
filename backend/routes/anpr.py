@@ -75,31 +75,7 @@ _bg_anpr_lock = threading.Lock()
 _bg_anpr_running = False
 _bg_anpr_last_run = 0.0
 
-# ─── Load Real ANPR Models at startup ───
-alpr_model = None
-try:
-    from fast_alpr import ALPR
-    alpr_model = ALPR(
-        detector_model='yolo-v9-t-640-license-plate-end2end',
-        ocr_model='cct-s-v2-global-model',
-        detector_providers=['CPUExecutionProvider'],
-        ocr_providers=['CPUExecutionProvider'],
-        detector_conf_thresh=0.25
-    )
-    print("✅ Fast-ALPR Model loaded successfully for live ANPR!")
-except Exception as e:
-    print(f"⚠️ Fast-ALPR load notice: {e}")
-
-easyocr_reader = None
-def get_easyocr():
-    global easyocr_reader
-    if easyocr_reader is None:
-        try:
-            import easyocr
-            easyocr_reader = easyocr.Reader(['en'], gpu=False, verbose=False)
-        except Exception:
-            pass
-    return easyocr_reader
+# ─── ANPR Inference uses Plate Reader HTTP Service (YOLOv8 + TrOCR on :7860) ───
 
 def get_lan_ip():
     """Retrieve LAN IP of this machine so phones on the same Wi-Fi can connect."""
@@ -198,79 +174,6 @@ def run_anpr_inference(
                         }
             except Exception as e:
                 print(f"[Plate Reader Service Note]: {e}")
-
-        try:
-            import cv2
-            import numpy as np
-
-            nparr = np.frombuffer(image_bytes, np.uint8)
-            img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-
-            if img is not None:
-                # ── Tier 1: Real Fast-ALPR YOLOv9 Detection & Transformer OCR ──
-                if alpr_model is not None:
-                    try:
-                        results = alpr_model.predict(img)
-                        if results:
-                            for cand in sorted(results, key=lambda r: r.detection.confidence, reverse=True):
-                                valid_plate = extract_valid_plate(cand.ocr.text)
-                                if not valid_plate:
-                                    continue
-                                detected_plate = valid_plate
-                                confidence = float(cand.detection.confidence)
-                                model_name = "Fast-ALPR (YOLOv9 + CCT-S-v2 Transformer)"
-
-                                box = cand.detection.bounding_box
-                                h_img, w_img = img.shape[:2]
-                                x1 = max(0, int(box.x1) - 6)
-                                y1 = max(0, int(box.y1) - 6)
-                                x2 = min(w_img, int(box.x2) + 6)
-                                y2 = min(h_img, int(box.y2) + 6)
-                                if x2 > x1 and y2 > y1:
-                                    crop = img[y1:y2, x1:x2]
-                                    _, buf = cv2.imencode('.jpg', crop)
-                                    preview_base64 = f"data:image/jpeg;base64,{base64.b64encode(buf).decode('utf-8')}"
-                                break
-                    except Exception as e:
-                        print(f"[Fast-ALPR Predict Warning]: {e}")
-
-                # ── Tier 2: OCR Fallback (Pytesseract - strict format only) ──
-                if not detected_plate and allow_slow_ocr:
-                    try:
-                        import pytesseract
-                        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-                        _, thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-                        txt = pytesseract.image_to_string(thresh, config='--oem 3 --psm 7').strip()
-                        valid_tess = extract_valid_plate(txt)
-                        if valid_tess:
-                            detected_plate = valid_tess
-                            confidence = 0.88
-                            model_name = "Pytesseract OCR Fallback"
-                    except Exception:
-                        pass
-
-                # ── Tier 3: OCR Fallback (EasyOCR - strict format only, rejects long strings) ──
-                if not detected_plate and allow_slow_ocr:
-                    try:
-                        reader = get_easyocr()
-                        if reader is not None:
-                            results = reader.readtext(img, detail=0)
-                            # Check individual chunks & adjacent 2-line combinations (handles 2-line Indian plates)
-                            candidates = list(results)
-                            for i in range(len(results) - 1):
-                                candidates.append(f"{results[i]}{results[i + 1]}")
-                            for raw_cand in candidates:
-                                valid_easy = extract_valid_plate(raw_cand)
-                                if valid_easy:
-                                    detected_plate = valid_easy
-                                    confidence = 0.85
-                                    model_name = "EasyOCR Fallback"
-                                    break
-                    except Exception:
-                        pass
-
-        except Exception as e:
-            print(f"[ANPR Pipeline Processing Error]: {e}")
 
     elapsed_ms = round((time.time() - start_time) * 1000, 2)
 
