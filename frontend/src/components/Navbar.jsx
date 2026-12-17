@@ -12,6 +12,8 @@ export default function Navbar() {
   const location = useLocation();
   const user = JSON.parse(localStorage.getItem("user") || "null");
   const [dbActive, setDbActive] = useState(null);
+  const [backendActive, setBackendActive] = useState(null);
+  const isVercel = typeof window !== "undefined" && window.location.hostname.includes("vercel.app");
   const [showPwdModal, setShowPwdModal] = useState(false);
   const [pwdForm, setPwdForm] = useState({ current: "", next: "", confirm: "" });
   const [pwdStatus, setPwdStatus] = useState({ type: "", text: "" });
@@ -35,8 +37,21 @@ export default function Navbar() {
         if (active) setDbActive(false);
       }
     };
+    const checkBackend = async () => {
+      try {
+        const base = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
+        const res = await fetch(`${base}/api/anpr/network-info`);
+        if (active) setBackendActive(res.ok);
+      } catch {
+        if (active) setBackendActive(false);
+      }
+    };
     checkDb();
-    const t = setInterval(checkDb, 15000);
+    checkBackend();
+    const t = setInterval(() => {
+      checkDb();
+      checkBackend();
+    }, 15000);
     return () => {
       active = false;
       clearInterval(t);
@@ -102,6 +117,38 @@ export default function Navbar() {
           }}
         >
           {dbActive === true ? "● Supabase: Active" : dbActive === false ? "● Supabase: Offline" : "● Checking DB..."}
+        </span>
+        <span
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "5px",
+            padding: "3px 9px",
+            borderRadius: "999px",
+            fontSize: "11px",
+            fontWeight: 700,
+            background: isVercel ? "rgba(16,185,129,0.12)" : "rgba(100,116,139,0.12)",
+            color: isVercel ? "#059669" : "#64748b",
+            border: `1px solid ${isVercel ? "rgba(16,185,129,0.3)" : "rgba(100,116,139,0.3)"}`,
+          }}
+        >
+          {isVercel ? "● Vercel: Active" : "● Vercel: Local"}
+        </span>
+        <span
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "5px",
+            padding: "3px 9px",
+            borderRadius: "999px",
+            fontSize: "11px",
+            fontWeight: 700,
+            background: backendActive === true ? "rgba(16,185,129,0.12)" : backendActive === false ? "rgba(239,68,68,0.12)" : "rgba(245,158,11,0.12)",
+            color: backendActive === true ? "#059669" : backendActive === false ? "#dc2626" : "#d97706",
+            border: `1px solid ${backendActive === true ? "rgba(16,185,129,0.3)" : backendActive === false ? "rgba(239,68,68,0.3)" : "rgba(245,158,11,0.3)"}`,
+          }}
+        >
+          {backendActive === true ? "● Backend: Active" : backendActive === false ? "● Backend: Offline" : "● Checking API..."}
         </span>
       </div>
 
