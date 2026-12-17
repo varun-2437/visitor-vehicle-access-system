@@ -63,6 +63,8 @@ export default function ANPRScannerSegment({
   const [walkinVisitor, setWalkinVisitor] = useState("");
   const [walkinFlat, setWalkinFlat] = useState("");
   const [walkinPurpose, setWalkinPurpose] = useState("");
+  const [walkinPlate, setWalkinPlate] = useState("");
+  const [entryMethod, setEntryMethod] = useState("anpr");
   const [loggingAccess, setLoggingAccess] = useState(false);
 
   // Phone remote frame status & live stream options
@@ -373,6 +375,8 @@ export default function ANPRScannerSegment({
 
   const handleModelInferenceSuccess = (data, sourceLabel) => {
     setDetectedResult({ ...data, source: sourceLabel });
+    setWalkinPlate(data.detected_plate || "");
+    setEntryMethod("anpr");
 
     if (data.visitor_pass) {
       setWalkinVisitor(data.visitor_pass.visitor_name || "");
@@ -381,24 +385,25 @@ export default function ANPRScannerSegment({
     } else {
       setWalkinVisitor("");
       setWalkinFlat("");
-      setWalkinPurpose("ANPR Automated Gate Entry");
+      setWalkinPurpose("");
     }
   };
 
   // Log Entry or Exit using the model-fetched plate
   const handleLogAccess = async () => {
-    if (!detectedResult?.detected_plate) return;
+    const finalPlate = (walkinPlate || detectedResult?.detected_plate || "").trim().toUpperCase();
+    if (!finalPlate) return;
     setLoggingAccess(true);
     setError("");
 
     try {
       const payload = {
-        vehicle_number: detectedResult.detected_plate,
+        vehicle_number: finalPlate,
         action: gateAction,
         pass_id: detectedResult.visitor_pass?.id || null,
         visitor_name: walkinVisitor.trim() || undefined,
         flat_number: walkinFlat.trim() || undefined,
-        purpose: walkinPurpose.trim() || undefined,
+        purpose: walkinPurpose.trim() || (entryMethod === "manual" ? "Manual Gate Entry" : "Guest Visit"),
       };
 
       const res = await API.post("/api/anpr/log-entry-exit", payload);
@@ -1020,6 +1025,31 @@ export default function ANPRScannerSegment({
 
                   <div className="form-row" style={{ display: "flex", gap: "10px", marginBottom: "10px" }}>
                     <div style={{ flex: 1 }}>
+                      <label style={{ fontSize: "0.78rem", fontWeight: 600 }}>Vehicle Number (Editable) *</label>
+                      <input
+                        type="text"
+                        value={walkinPlate}
+                        onChange={(e) => setWalkinPlate(e.target.value.toUpperCase())}
+                        placeholder="e.g. MH01BU5207"
+                        required
+                        style={{ width: "100%", padding: "8px 10px", fontSize: "0.85rem", fontWeight: 700, borderRadius: "6px", border: "1px solid var(--border)", background: "var(--bg-input)", color: "var(--text)" }}
+                      />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <label style={{ fontSize: "0.78rem", fontWeight: 600 }}>Entry Mode</label>
+                      <select
+                        value={entryMethod}
+                        onChange={(e) => setEntryMethod(e.target.value)}
+                        style={{ width: "100%", padding: "8px 10px", fontSize: "0.85rem", borderRadius: "6px", border: "1px solid var(--border)", background: "var(--bg-input)", color: "var(--text)" }}
+                      >
+                        <option value="anpr">ANPR</option>
+                        <option value="manual">Manual Entry</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="form-row" style={{ display: "flex", gap: "10px", marginBottom: "10px" }}>
+                    <div style={{ flex: 1 }}>
                       <label style={{ fontSize: "0.78rem", fontWeight: 600 }}>Visitor Name *</label>
                       <input
                         type="text"
@@ -1057,12 +1087,12 @@ export default function ANPRScannerSegment({
                   <button
                     type="button"
                     className="btn btn-primary"
-                    disabled={loggingAccess || !walkinVisitor.trim()}
+                    disabled={loggingAccess || !walkinVisitor.trim() || !walkinPlate.trim()}
                     onClick={handleLogAccess}
                     style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
                   >
                     {gateAction === "entry" ? <VehicleEntryIcon size={16} /> : <VehicleExitIcon size={16} />}
-                    {loggingAccess ? "Registering & Logging..." : `Log Walk-In ${gateAction.toUpperCase()} for ${detectedResult.detected_plate}`}
+                    {loggingAccess ? "Registering & Logging..." : `Log Walk-In ${gateAction.toUpperCase()} for ${walkinPlate || detectedResult.detected_plate}`}
                   </button>
                 </div>
               )}

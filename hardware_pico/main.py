@@ -1,106 +1,104 @@
 """
-Main Entrypoint for Raspberry Pi Pico W Gate Controller.
-1. Connects to Wi-Fi.
-2. Continuously polls RC522 RFID reader:
-   - Registered & active RFID tag -> opens RFID Gate Servo (Servo 1) & logs entry/exit in Supabase.
-   - Unregistered or revoked RFID tag -> keeps gate closed & sounds deny beep.
-3. Monitors HC-SR04 Ultrasonic sensor:
-   - Starts/triggers ANPR system ONLY when a vehicle comes within `ULTRASONIC_TRIGGER_CM`.
+VVAS Raspberry Pi Pico Controller (USB Serial -> mac_bridge.py / pi_bridge.py)
+Pinout:
+  - MFRC522 RFID (SPI0): SCK=GP18, MOSI=GP19, MISO=GP16, CS/SDA=GP17, RST=GP20
+  - HC-SR04 Ultrasonic: TRIG=GP14, ECHO=GP15
+  - Entry Servo (RFID): GP6 (opens 5s, auto-closes)
+  - Exit Servo (QR/ANPR): GP7 (opens 5s, auto-closes)
 """
 
-import network
+import sys
 import time
-import urequests
-
-import config
-from rfid_reader_writer import RFIDReaderWriter
-from rfid_access_controller import RFIDAccessController
-from servo_control import GateServo
-from ultrasonic_sensor import UltrasonicSensor
+import uselect
+from machine import Pin, PWM, time_pulse_us
+from mfrc522 import MFRC522
 
 
-def connect_wifi():
-    wlan = network.WLAN(network.STA_IF)
-    wlan.active(True)
-    if wlan.isconnected():
-        print("[WiFi] Already connected:", wlan.ifconfig()[0])
-        return wlan
-
-    print(f"[WiFi] Connecting to {config.WIFI_SSID}...")
-    wlan.connect(config.WIFI_SSID, config.WIFI_PASSWORD)
-    timeout = 20
-    while not wlan.isconnected() and timeout > 0:
-        time.sleep(0.5)
-        timeout -= 0.5
-
-    if wlan.isconnected():
-        print("[WiFi] Connected! IP:", wlan.ifconfig()[0])
-    else:
-        print("[WiFi] Connection failed — check SSID/password in config.py")
-    return wlan
+def set_servo_angle(pwm, angle):
+    duty = int(1638 + (angle / 180.0) * (8192 - 1638))
+    pwm.duty_u16(duty)
 
 
-def trigger_anpr_system(distance_cm: float):
-    """Notifies the LAN ANPR server (or GateCam) that a vehicle is in range."""
-    print(f"[ULTRASONIC] Vehicle detected at {distance_cm} cm -> Starting ANPR system...")
-    try:
-        url = f"{config.ANPR_BACKEND_URL}/api/anpr/ultrasonic-trigger"
-        resp = urequests.post(url, json={"distance_cm": distance_cm, "trigger": True})
-        resp.close()
-    except Exception as e:
-        # ANPR server may not be running yet during standalone RFID testing
-        print("[ULTRASONIC] ANPR trigger signal note:", e)
+def measure_cm(trig, echo):
+    trig.low()
+    time.sleep_us(2)
+    trig.high()
+    time.sleep_us(10)
+    trig.low()
+    dur = time_pulse_us(echo, 1, 25000)
+    if dur < 0:
+        return None
+    return (dur * 0.0343) / 2.0
 
 
 def main():
-    connect_wifi()
+    reader = MFRC522(spi_id=0, sck=18, mosi=19, miso=16, cs=17, rst=20)
+    time.sleep_ms(50)
 
-    rfid_rw = RFIDReaderWriter(
-        spi_id=config.RFID_SPI_ID,
-        sck=config.RFID_SCK_PIN,
-        mosi=config.RFID_MOSI_PIN,
-        miso=config.RFID_MISO_PIN,
-        rst=config.RFID_RST_PIN,
-        cs=config.RFID_CS_PIN,
-    )
-    servo_rfid = GateServo(
-        pin_num=config.SERVO_RFID_GATE_PIN,
-        close_angle=config.SERVO_CLOSE_ANGLE,
-        open_angle=config.SERVO_OPEN_ANGLE,
-        name="RFID_Gate_Servo",
-    )
-    servo_anpr = GateServo(
-        pin_num=config.SERVO_ANPR_GATE_PIN,
-        close_angle=config.SERVO_CLOSE_ANGLE,
-        open_angle=config.SERVO_OPEN_ANGLE,
-        name="ANPR_Gate_Servo",
-    )
-    ultrasonic = UltrasonicSensor(
-        trig_pin=config.ULTRASONIC_TRIG_PIN,
-        echo_pin=config.ULTRASONIC_ECHO_PIN,
-        trigger_cm=config.ULTRASONIC_TRIGGER_CM,
-    )
-    rfid_controller = RFIDAccessController(rfid_rw, servo_rfid)
+    trig = Pin(14, Pin.OUT)
+    echo = Pin(15, Pin.IN)
 
-    last_anpr_trigger_ms = 0
-    print("[VVAS Pico] System Ready. Waiting for RFID tags or vehicle in ultrasonic range...")
+    entry_servo = PWM(Pin(6))
+    entry_servo.freq(50)
+    set_servo_angle(entry_servo, 0)
+
+    exit_servo = PWM(Pin(7))
+    exit_servo.freq(50)
+    set_servo_angle(exit_servo, 0)
+
+    poll = uselect.poll()
+    poll.register(sys.stdin, uselect.POLLIN)
+
+    last_sensor_ms = 0
+    last_uid = None
+    last_uid_ms = 0
+    entry_close_ms = 0
+    exit_close_ms = 0
+
+    print("VVAS Pico Ready")
 
     while True:
-        # 1. Check for Admin Read / Write / Rewrite hardware jobs
-        rfid_controller.process_pending_hardware_job()
+        now = time.ticks_ms()
 
-        # 2. Check RFID Tag Access (Direct tap-to-enter / tap-to-exit)
-        rfid_controller.check_and_process()
+        # Non-blocking 5s auto-close for both servos
+        if entry_close_ms and time.ticks_diff(now, entry_close_ms) >= 0:
+            set_servo_angle(entry_servo, 0)
+            entry_close_ms = 0
+        if exit_close_ms and time.ticks_diff(now, exit_close_ms) >= 0:
+            set_servo_angle(exit_servo, 0)
+            exit_close_ms = 0
 
-        # 2. Check Ultrasonic Sensor (Only wake ANPR when vehicle is within defined range)
-        in_range, dist_cm = ultrasonic.is_vehicle_in_range()
-        if in_range:
-            now = time.ticks_ms()
-            if time.ticks_diff(now, last_anpr_trigger_ms) >= config.ULTRASONIC_COOLDOWN_MS:
-                last_anpr_trigger_ms = now
-                trigger_anpr_system(dist_cm)
+        # Commands from mac_bridge.py
+        if poll.poll(0):
+            line = sys.stdin.readline().strip()
+            if line.startswith("OPEN|"):
+                action = line.split("|", 1)[1].lower()
+                if action == "exit":
+                    set_servo_angle(exit_servo, 90)
+                    exit_close_ms = time.ticks_add(now, 5000)
+                else:
+                    set_servo_angle(entry_servo, 90)
+                    entry_close_ms = time.ticks_add(now, 5000)
 
-        time.sleep_ms(100)
+        # Simultaneous 0.5s polling for RFID & Ultrasonic
+        if time.ticks_diff(now, last_sensor_ms) >= 500:
+            last_sensor_ms = now
+
+            (stat, _) = reader.request(reader.REQALL)
+            if stat == reader.OK:
+                (stat, uid) = reader.anticoll()
+                if stat == reader.OK:
+                    uid_hex = "".join("{:02X}".format(b) for b in uid[:4])
+                    if uid_hex != last_uid or time.ticks_diff(now, last_uid_ms) > 2500:
+                        last_uid = uid_hex
+                        last_uid_ms = now
+                        print("UID|" + uid_hex)
+
+            dist = measure_cm(trig, echo)
+            if dist is not None and 2.0 <= dist <= 100.0:
+                print("ULTRA|{:.2f}".format(dist))
+
+        time.sleep(0.02)
 
 
 if __name__ == "__main__":

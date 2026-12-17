@@ -26,6 +26,28 @@ from sqlalchemy.orm import Session
 from database import get_db, SessionLocal
 from models import User, VisitorPass, AccessLog, PassStatus, LogAction
 from config import SECRET_KEY, ALGORITHM
+
+SUPABASE_URL = os.getenv("SUPABASE_URL", "https://dvwrtqhwzzwdgfanimnd.supabase.co").rstrip("/")
+SUPABASE_ANON_KEY = os.getenv(
+    "SUPABASE_ANON_KEY",
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR2d3J0cWh3enp3ZGdmYW5pbW5kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MDcxOTUsImV4cCI6MjExMTE4MzE5NX0.YESpcBuvs-sus1REZCF5VQJzLaYeQo9gl8-aDQvNWag",
+)
+
+
+def _supabase_rpc(name: str, payload: dict):
+    import requests as _requests
+    resp = _requests.post(
+        f"{SUPABASE_URL}/rest/v1/rpc/{name}",
+        headers={
+            "apikey": SUPABASE_ANON_KEY,
+            "Authorization": f"Bearer {SUPABASE_ANON_KEY}",
+            "Content-Type": "application/json",
+        },
+        json=payload or {},
+        timeout=10,
+    )
+    resp.raise_for_status()
+    return resp.json()
 from schemas import (
     ANPRDetectResponse,
     ANPRLogRequest,
@@ -161,9 +183,10 @@ def run_anpr_inference(
                 if pr_resp.ok:
                     pr_data = pr_resp.json()
                     cands = pr_data.get("plates") or []
-                    if len(cands) == 1:
-                        cand_plate = cands[0]
-                        cand_conf = float((pr_data.get("confidence") or {}).get(cand_plate, 0)) / 100.0
+                    if cands:
+                        conf_map = pr_data.get("confidence") or {}
+                        cand_plate = max(cands, key=lambda p: float(conf_map.get(p, 0)))
+                        cand_conf = float(conf_map.get(cand_plate, 0)) / 100.0
                         return {
                             "plate": cand_plate,
                             "confidence": cand_conf,
@@ -193,7 +216,7 @@ async def detect_vehicle_plate(
     image_base64: Optional[str] = Form(None),
     mock_plate: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role("resident", "guard", "admin")),
+    current_user: Optional[User] = Depends(get_optional_user),
 ):
     """
     Receives camera frame or vehicle photo for ANPR AI plate recognition,
@@ -238,15 +261,36 @@ async def detect_vehicle_plate(
     clean_detected = normalize_plate_string(detected_plate)
     matching_pass = None
 
-    all_passes = db.query(VisitorPass).all()
-    now_utc = datetime.utcnow()
-    for p in all_passes:
-        if p.vehicle_number and normalize_plate_string(p.vehicle_number) == clean_detected:
-            is_active_status = p.status in [PassStatus.not_inside, PassStatus.in_campus, PassStatus.approved]
-            not_expired = (p.expires_at is None or p.expires_at >= now_utc or p.status == PassStatus.in_campus)
-            if is_active_status and not_expired:
-                matching_pass = p
-                break
+    try:
+        supa_passes = _supabase_rpc(
+            "vvas_api_get_passes",
+            {"p_user_id": 1, "p_role": "admin", "p_from_date": None, "p_to_date": None, "p_all_time": True},
+        )
+        if isinstance(supa_passes, list):
+            for p in supa_passes:
+                v_num = p.get("vehicle_number")
+                if v_num and normalize_plate_string(v_num) == clean_detected:
+                    status = (p.get("status") or "").lower()
+                    if status in ("not_inside", "in_campus", "approved"):
+                        class _SupaPass:
+                            pass
+                        mp = _SupaPass()
+                        mp.id = p.get("id")
+                        mp.visitor_name = p.get("visitor_name")
+                        mp.vehicle_number = v_num
+                        mp.purpose = p.get("purpose")
+                        mp.status = status
+                        mp.qr_token = p.get("qr_token")
+                        mp.resident_id = p.get("resident_id") or 1
+                        mp.resident_name = p.get("resident_name")
+                        mp.flat_number = p.get("flat_number")
+                        mp.qr_image_path = p.get("qr_image_path")
+                        mp.created_at = p.get("created_at") or datetime.utcnow()
+                        mp.expires_at = p.get("expires_at") or datetime.utcnow()
+                        matching_pass = mp
+                        break
+    except Exception as supa_err:
+        print(f"⚠️ Supabase pass lookup failed: {supa_err}")
 
     pass_found = matching_pass is not None
     message = (
@@ -327,7 +371,14 @@ def log_anpr_entry_exit(
             visitor_pass=target_pass,
         )
 
-    # If no pre-approved pass exists, automatically create a walk-in pass for this vehicle
+    # If no pre-approved pass exists: block EXIT without an active ENTRY
+    if data.action == "exit":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot log EXIT: Vehicle {clean_plate} has no active ENTRY inside campus.",
+        )
+
+    # Otherwise for ENTRY, automatically create a walk-in pass for this vehicle
     resident_id = current_user.id
     if data.flat_number:
         res = db.query(User).filter(User.flat_number == data.flat_number).first()
@@ -865,33 +916,16 @@ def get_anpr_activity_records(
     Returns recent vehicle access logs with full detail columns including
     Pass ID, Vehicle Plate, Visitor Name, Purpose of Visit, Host Resident, Flat Number.
     """
-    logs = (
-        db.query(AccessLog)
-        .order_by(AccessLog.timestamp.desc())
-        .limit(20)
-        .all()
-    )
-
-    records = []
-    for log in logs:
-        vp = log.visitor_pass
-        res = vp.resident if vp else None
-        guard = log.guard
-        records.append({
-            "log_id": log.id,
-            "pass_id": vp.id if vp else None,
-            "action": log.action,
-            "timestamp": log.timestamp.isoformat(),
-            "vehicle_number": vp.vehicle_number if vp else "—",
-            "visitor_name": vp.visitor_name if vp else "—",
-            "purpose": vp.purpose if vp else "—",
-            "resident_name": res.full_name if res else "—",
-            "flat_number": res.flat_number if res else "Gate",
-            "guard_name": guard.full_name if guard else "Guard",
-            "status": vp.status if vp else "exited",
-        })
-
-    return records
+    try:
+        logs = _supabase_rpc(
+            "vvas_api_get_logs",
+            {"p_from_date": None, "p_to_date": None, "p_all_time": True},
+        )
+        if isinstance(logs, list):
+            return logs[:20]
+    except Exception as supa_err:
+        print(f"⚠️ Supabase activity-records lookup failed: {supa_err}")
+    return []
 
 
 @router.get("/sample-vehicles")

@@ -183,10 +183,53 @@ async function routeToSupabase(config) {
   }
 
   if (url === "/api/qr/stats" && method === "get") {
-    return await callRpc("vvas_api_get_stats", {
-      p_from_date: params.from_date || null,
-      p_to_date: params.to_date || null,
-    });
+    const now = new Date();
+    const startMs = params.from_date
+      ? new Date(params.from_date).getTime()
+      : new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
+    const endMs = params.to_date
+      ? new Date(params.to_date).getTime()
+      : new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
+
+    const [passesRes, logsRes] = await Promise.all([
+      callRpc("vvas_api_get_passes", {
+        p_user_id: 1,
+        p_role: "admin",
+        p_from_date: null,
+        p_to_date: null,
+        p_all_time: true,
+      }),
+      callRpc("vvas_api_get_logs", {
+        p_from_date: null,
+        p_to_date: null,
+        p_all_time: true,
+      }),
+    ]);
+
+    const passes = Array.isArray(passesRes.data) ? passesRes.data : [];
+    const logs = Array.isArray(logsRes.data) ? logsRes.data : [];
+
+    const vehicles_inside = passes.filter((p) => p.status === "in_campus").length;
+    const not_inside_passes = passes.filter(
+      (p) => p.status === "not_inside" || p.status === "approved"
+    ).length;
+    const total_passes = passes.filter((p) => {
+      const t = new Date(p.created_at || p.valid_from || 0).getTime();
+      return t >= startMs && t <= endMs;
+    }).length;
+    const total_visited = logs.filter((l) => {
+      const t = new Date(l.timestamp || 0).getTime();
+      return t >= startMs && t <= endMs;
+    }).length;
+
+    return {
+      data: {
+        vehicles_inside,
+        not_inside_passes,
+        total_visited,
+        total_passes,
+      },
+    };
   }
 
   // ── Logs ──
@@ -278,6 +321,45 @@ async function routeToSupabase(config) {
   const getRfidJobMatch = url.match(/^\/api\/rfid\/jobs\/(\d+)$/);
   if (getRfidJobMatch && method === "get") {
     return await callRpc("vvas_get_rfid_job", { p_job_id: parseInt(getRfidJobMatch[1], 10) });
+  }
+
+  // ── ANPR Entry/Exit Logging -> Route directly to Supabase so stats & logs stay 100% synced ──
+  if (url === "/api/anpr/log-entry-exit" && method === "post") {
+    const action = (body.action || "entry").toLowerCase();
+    const plate = (body.vehicle_number || "").trim().toUpperCase();
+    if (body.pass_id) {
+      const passesRes = await callRpc("vvas_api_get_passes", {
+        p_user_id: userId || 1,
+        p_role: role || "guard",
+        p_from_date: null,
+        p_to_date: null,
+        p_all_time: true,
+      });
+      const matched = (passesRes.data || []).find((p) => p.id === body.pass_id);
+      if (matched?.qr_token) {
+        if (action === "entry" && matched.status === "in_campus") {
+          throw { response: { status: 400, data: { detail: `Vehicle ${plate} is already inside campus. Switch to Vehicle Exit to log exit.` } } };
+        }
+        if (action === "exit" && matched.status !== "in_campus" && matched.status !== "used") {
+          throw { response: { status: 400, data: { detail: `Cannot log EXIT: Vehicle ${plate} is not currently inside campus.` } } };
+        }
+        return await callRpc("vvas_verify_qr", {
+          p_qr_token: matched.qr_token,
+          p_action: action,
+          p_scanned_by: userId || 5,
+        });
+      }
+    }
+    if (action === "exit") {
+      throw { response: { status: 400, data: { detail: `Cannot log EXIT: Vehicle ${plate} has no active ENTRY inside campus.` } } };
+    }
+    return await callRpc("vvas_api_manual_entry", {
+      p_visitor_name: body.visitor_name || `Visitor (${plate})`,
+      p_vehicle_number: plate,
+      p_purpose: body.purpose || "Guest Visit",
+      p_action: "entry",
+      p_scanned_by: userId || 5,
+    });
   }
 
   // ── GateCam -> Guard Web Approval QR Queue ──
