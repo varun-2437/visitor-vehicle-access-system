@@ -230,8 +230,12 @@ class LoginActivity : AppCompatActivity() {
                 orientation = android.widget.RadioGroup.VERTICAL
             }
             val rbResident = android.widget.RadioButton(this).apply {
-                text = "Resident (Instant Access)"
+                text = "Parent (Requires Admin Approval)"
                 isChecked = true
+                setTextColor(androidx.core.content.ContextCompat.getColor(this@LoginActivity, com.vvas.access.R.color.text_primary))
+            }
+            val rbFaculty = android.widget.RadioButton(this).apply {
+                text = "Faculty (Requires Admin Approval)"
                 setTextColor(androidx.core.content.ContextCompat.getColor(this@LoginActivity, com.vvas.access.R.color.text_primary))
             }
             val rbGuard = android.widget.RadioButton(this).apply {
@@ -239,10 +243,12 @@ class LoginActivity : AppCompatActivity() {
                 setTextColor(androidx.core.content.ContextCompat.getColor(this@LoginActivity, com.vvas.access.R.color.text_primary))
             }
             rgRole.addView(rbResident)
+            rgRole.addView(rbFaculty)
             rgRole.addView(rbGuard)
 
             rgRole.setOnCheckedChangeListener { _, checkedId ->
                 etFlat.visibility = if (checkedId == rbGuard.id) View.GONE else View.VISIBLE
+                etFlat.hint = if (checkedId == rbFaculty.id) "Department / Cabin" else "Student Roll No / Flat"
             }
 
             container.addView(etFullName)
@@ -263,7 +269,11 @@ class LoginActivity : AppCompatActivity() {
                     val username = etUsername.text.toString().trim()
                     val email = etEmail.text.toString().trim()
                     val password = etPassword.text.toString()
-                    val role = if (rbGuard.isChecked) "guard" else "resident"
+                    val role = when {
+                        rbGuard.isChecked -> "guard"
+                        rbFaculty.isChecked -> "faculty"
+                        else -> "parent"
+                    }
                     val flat = etFlat.text.toString().trim().ifEmpty { null }
 
                     if (fullName.isEmpty() || username.isEmpty() || email.isEmpty() || password.length < 6) {
@@ -284,14 +294,16 @@ class LoginActivity : AppCompatActivity() {
                                     password = password,
                                     fullName = fullName,
                                     role = role,
-                                    flatNumber = if (role == "resident") flat else null
+                                    flatNumber = if (role == "guard") null else flat
                                 )
                             )
                             binding.etUsername.setText(username)
                             val msg = if (role == "guard") {
                                 "Guard account submitted! An Admin must approve your account before you can sign in."
+                            } else if (role == "faculty") {
+                                "Faculty account created! Awaiting Admin approval."
                             } else {
-                                "Resident account created! You can now sign in."
+                                "Parent account created! Awaiting Admin approval."
                             }
                             com.google.android.material.dialog.MaterialAlertDialogBuilder(this@LoginActivity)
                                 .setTitle("Account Created")

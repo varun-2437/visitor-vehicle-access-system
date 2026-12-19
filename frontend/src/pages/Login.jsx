@@ -23,7 +23,9 @@ export default function Login() {
     if (token && user?.role) {
       const dashboardMap = {
         admin: "/admin",
-        resident: "/resident",
+        parent: "/parent",
+        resident: "/parent",
+        faculty: "/faculty",
         guard: "/guard",
       };
       if (dashboardMap[user.role]) {
@@ -42,7 +44,7 @@ export default function Login() {
     username: "",
     email: "",
     password: "",
-    role: "resident",
+    role: "parent",
     flat_number: "",
   });
 
@@ -74,7 +76,9 @@ export default function Login() {
       setTimeout(() => {
         const dashboardMap = {
           admin: "/admin",
-          resident: "/resident",
+          parent: "/parent",
+          resident: "/parent",
+          faculty: "/faculty",
           guard: "/guard",
         };
         navigate(dashboardMap[user.role] || "/admin");
@@ -101,9 +105,11 @@ export default function Login() {
       setMessage(
         signupData.role === "guard"
           ? "Guard account created! Your account is pending Admin approval."
-          : "Resident account created! You can now sign in."
+          : signupData.role === "faculty"
+            ? "Faculty account created! Awaiting Admin approval."
+            : "Parent account created! Awaiting Admin approval."
       );
-      setSignupData({ full_name: "", username: "", email: "", password: "", role: "resident", flat_number: "" });
+      setSignupData({ full_name: "", username: "", email: "", password: "", role: "parent", flat_number: "" });
       setIsSignUp(false);
     } catch (err) {
       setError(err.response?.data?.detail || "Failed to create account. Please check your inputs.");
@@ -119,7 +125,7 @@ export default function Login() {
     !signupData.username.trim() ||
     !signupData.email.trim() ||
     !signupData.password.trim() ||
-    (signupData.role === "resident" && !signupData.flat_number.trim());
+    ((signupData.role === "parent" || signupData.role === "resident" || signupData.role === "faculty") && !signupData.flat_number.trim());
 
   return (
     <AnimatedPage>
@@ -290,20 +296,34 @@ export default function Login() {
                   value={signupData.role}
                   onChange={(e) => setSignupData({ ...signupData, role: e.target.value })}
                 >
-                  <option value="resident">Resident</option>
+                  <option value="parent">Parent</option>
+                  <option value="faculty">Faculty</option>
                   <option value="guard">Security Guard</option>
                 </select>
               </div>
-              {signupData.role === "resident" ? (
+              {signupData.role === "parent" || signupData.role === "resident" ? (
                 <div className="form-group">
                   <label>
-                    Flat Number <span style={{ color: "var(--primary)", fontWeight: "bold" }}>*</span>
+                    Student Name / Roll No <span style={{ color: "var(--primary)", fontWeight: "bold" }}>*</span>
                   </label>
                   <input
                     type="text"
                     value={signupData.flat_number}
                     onChange={(e) => setSignupData({ ...signupData, flat_number: e.target.value })}
-                    placeholder="e.g. A-101"
+                    placeholder="e.g. CB.SC.U4CSE23001"
+                    required
+                  />
+                </div>
+              ) : signupData.role === "faculty" ? (
+                <div className="form-group">
+                  <label>
+                    Department / Cabin <span style={{ color: "var(--primary)", fontWeight: "bold" }}>*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={signupData.flat_number}
+                    onChange={(e) => setSignupData({ ...signupData, flat_number: e.target.value })}
+                    placeholder="e.g. CCE / Cabin 204"
                     required
                   />
                 </div>

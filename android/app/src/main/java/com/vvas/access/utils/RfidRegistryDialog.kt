@@ -329,7 +329,7 @@ object RfidRegistryDialog {
             adapter = ArrayAdapter(
                 context,
                 android.R.layout.simple_spinner_dropdown_item,
-                listOf("Resident", "Faculty", "Staff", "VIP")
+                listOf("Parent", "Faculty", "Staff", "VIP")
             )
         }
 

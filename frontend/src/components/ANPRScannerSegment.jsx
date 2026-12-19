@@ -34,6 +34,7 @@ export default function ANPRScannerSegment({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [detectedResult, setDetectedResult] = useState(null);
+  const [permanentMatch, setPermanentMatch] = useState(null);
 
   // Network info for phone camera connection
   const [networkInfo, setNetworkInfo] = useState({
@@ -377,6 +378,15 @@ export default function ANPRScannerSegment({
     setDetectedResult({ ...data, source: sourceLabel });
     setWalkinPlate(data.detected_plate || "");
     setEntryMethod("anpr");
+    setPermanentMatch(null);
+
+    if (data.detected_plate) {
+      API.get("/api/permanent-vehicles/lookup", {
+        params: { vehicle_number: data.detected_plate },
+      })
+        .then((res) => setPermanentMatch(res.data || null))
+        .catch(() => setPermanentMatch(null));
+    }
 
     if (data.visitor_pass) {
       setWalkinVisitor(data.visitor_pass.visitor_name || "");
@@ -386,6 +396,32 @@ export default function ANPRScannerSegment({
       setWalkinVisitor("");
       setWalkinFlat("");
       setWalkinPurpose("");
+    }
+  };
+
+  const handleLogPermanentAccess = async () => {
+    if (!permanentMatch?.id) return;
+    setLoggingAccess(true);
+    setError("");
+    try {
+      const res = await API.post(`/api/permanent-vehicles/${permanentMatch.id}/log-access`, {
+        action: null,
+        access_method: "anpr",
+      });
+      const updated = res.data?.permanent_vehicle || null;
+      setPermanentMatch(updated);
+      setToast?.({
+        message: res.data?.message || `Logged ${permanentMatch.vehicle_number}`,
+        type: "success",
+      });
+      fetchActivityRecords();
+      onLogComplete?.();
+    } catch (err) {
+      const msg = err.response?.data?.detail || "Failed to log permanent vehicle access.";
+      setError(msg);
+      setToast?.({ message: msg, type: "error" });
+    } finally {
+      setLoggingAccess(false);
     }
   };
 
@@ -952,6 +988,40 @@ export default function ANPRScannerSegment({
                   </span>
                 </div>
               </div>
+
+              {/* Permanent Vehicle (Parent / Faculty) Match Banner */}
+              {permanentMatch?.is_valid ? (
+                <div style={{ background: "rgba(16, 185, 129, 0.1)", border: "1px solid rgba(16, 185, 129, 0.4)", borderRadius: "var(--radius)", padding: "16px", marginBottom: "16px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "#059669", fontWeight: 800, fontSize: "0.95rem", marginBottom: "10px" }}>
+                    <CheckCircleIcon size={18} />
+                    VERIFIED PERMANENT VEHICLE ({permanentMatch.owner_role === "faculty" ? "FACULTY" : "PARENT"})
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "0.85rem", marginBottom: "12px" }}>
+                    <div><strong>Owner:</strong> {permanentMatch.owner_name}</div>
+                    <div><strong>Plate:</strong> {permanentMatch.vehicle_number}</div>
+                    <div><strong>{permanentMatch.owner_role === "faculty" ? "Dept:" : "Student:"}</strong> {permanentMatch.student_or_dept || permanentMatch.flat_number || "—"}</div>
+                    <div><strong>Status:</strong> {permanentMatch.last_status === "inside" ? "INSIDE CAMPUS" : "OUTSIDE"}</div>
+                    {permanentMatch.rfid_tag_uid && (
+                      <div style={{ gridColumn: "1 / -1" }}><strong>RFID Fallback:</strong> {permanentMatch.rfid_tag_uid}</div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={loggingAccess}
+                    onClick={handleLogPermanentAccess}
+                    style={{ width: "100%" }}
+                  >
+                    {loggingAccess
+                      ? "Logging..."
+                      : `Grant & Log ${permanentMatch.next_action === "exit" ? "EXIT" : "ENTRY"} for ${permanentMatch.vehicle_number} (No details needed)`}
+                  </button>
+                </div>
+              ) : permanentMatch && !permanentMatch.is_valid ? (
+                <div style={{ background: "rgba(245, 158, 11, 0.1)", border: "1px solid rgba(245, 158, 11, 0.35)", borderRadius: "var(--radius)", padding: "12px 14px", marginBottom: "16px", fontSize: "0.84rem", color: "#b45309" }}>
+                  <strong>Permanent Vehicle ({permanentMatch.owner_role.toUpperCase()}) found — {permanentMatch.is_expired ? "EXPIRED" : permanentMatch.verification_status.toUpperCase()}.</strong> Verify it in the <em>Permanent Vehicles</em> tab or proceed with manual pass below.
+                </div>
+              ) : null}
 
               {/* Pass Verification Status Banner */}
               {detectedResult.pass_found && detectedResult.visitor_pass ? (

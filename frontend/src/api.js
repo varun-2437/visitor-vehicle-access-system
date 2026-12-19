@@ -323,6 +323,57 @@ async function routeToSupabase(config) {
     return await callRpc("vvas_get_rfid_job", { p_job_id: parseInt(getRfidJobMatch[1], 10) });
   }
 
+  // ── Permanent Vehicles (Parent & Faculty — 1 vehicle per user, 6m–4y validity) ──
+  if (url === "/api/permanent-vehicles/mine" && method === "get") {
+    return await callRpc("vvas_get_my_permanent_vehicle", {
+      p_user_id: params.user_id ? parseInt(params.user_id, 10) : userId,
+    });
+  }
+  if (url === "/api/permanent-vehicles/lookup" && method === "get") {
+    return await callRpc("vvas_lookup_permanent_plate", {
+      p_vehicle_number: params.vehicle_number || "",
+    });
+  }
+  if (url === "/api/permanent-vehicles" && method === "get") {
+    return await callRpc("vvas_list_permanent_vehicles", {
+      p_role: params.role || null,
+    });
+  }
+  if (url === "/api/permanent-vehicles" && method === "post") {
+    return await callRpc("vvas_upsert_permanent_vehicle", {
+      p_user_id: body.user_id ? parseInt(body.user_id, 10) : userId,
+      p_owner_role: body.owner_role || (role === "faculty" ? "faculty" : "parent"),
+      p_vehicle_number: body.vehicle_number || "",
+      p_validity_months: parseInt(body.validity_months || 12, 10),
+      p_student_or_dept: body.student_or_dept || null,
+      p_rfid_tag_uid: body.rfid_tag_uid || null,
+    });
+  }
+  const verifyPermMatch = url.match(/^\/api\/permanent-vehicles\/(\d+)\/verify$/);
+  if (verifyPermMatch && method === "post") {
+    return await callRpc("vvas_verify_permanent_vehicle", {
+      p_id: parseInt(verifyPermMatch[1], 10),
+      p_status: body.status || "verified",
+      p_verified_by: userId || null,
+      p_reason: body.reason || null,
+    });
+  }
+  const logPermMatch = url.match(/^\/api\/permanent-vehicles\/(\d+)\/log-access$/);
+  if (logPermMatch && method === "post") {
+    return await callRpc("vvas_log_permanent_vehicle_access", {
+      p_id: parseInt(logPermMatch[1], 10),
+      p_action: body.action || null,
+      p_scanned_by: userId || null,
+      p_access_method: body.access_method || "anpr",
+    });
+  }
+  const deletePermMatch = url.match(/^\/api\/permanent-vehicles\/(\d+)$/);
+  if (deletePermMatch && method === "delete") {
+    return await callRpc("vvas_delete_permanent_vehicle", {
+      p_id: parseInt(deletePermMatch[1], 10),
+    });
+  }
+
   // ── ANPR Entry/Exit Logging -> Route directly to Supabase so stats & logs stay 100% synced ──
   if (url === "/api/anpr/log-entry-exit" && method === "post") {
     const action = (body.action || "entry").toLowerCase();

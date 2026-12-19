@@ -6,6 +6,7 @@ import CampusSketchBG from "../components/CampusSketchBG";
 import { formatDateTime, formatPassId, getPresetDateRange } from "../utils/datetime";
 import { exportToCSV } from "../utils/exportCsv";
 import PrintablePassModal from "../components/PrintablePassModal";
+import PermanentVehicleCard from "../components/PermanentVehicleCard";
 import {
   SearchIcon,
   SortIcon,
@@ -20,7 +21,10 @@ import {
   PrinterIcon,
 } from "../components/Icons";
 
-export default function ResidentDashboard() {
+export default function ResidentDashboard({ portalRole }) {
+  const user = JSON.parse(localStorage.getItem("user") || "null");
+  const effectiveRole = portalRole || (user?.role === "faculty" ? "faculty" : "parent");
+  const isFaculty = effectiveRole === "faculty";
   const [passes, setPasses] = useState([]);
   const [showForm, setShowForm] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -205,7 +209,9 @@ export default function ResidentDashboard() {
       <Toast message={toast.message} type={toast.type} onClose={() => setToast({ message: "", type: "info" })} />
 
       <div className="dashboard">
-        <h2>Resident Portal</h2>
+        <h2>{isFaculty ? "Faculty Portal" : "Parent Portal"}</h2>
+
+        <PermanentVehicleCard ownerRole={effectiveRole} user={user} />
 
         {message && <div className="alert alert-success">{message}</div>}
         {error && <div className="alert alert-error">{error}</div>}

@@ -47,8 +47,10 @@ class ResidentDashboardFragment : Fragment() {
 
     private fun setupHeader() {
         val user = sessionManager.currentUser
-        binding.tvWelcomeResident.text = "Resident: ${user?.fullName ?: "Resident"}"
-        binding.tvResidentFlat.text = "Unit / Flat: ${user?.flatNumber ?: "N/A"}"
+        val roleLabel = if (user?.role == "faculty") "Faculty" else "Parent"
+        val unitLabel = if (user?.role == "faculty") "Dept / Cabin" else "Student / Roll No"
+        binding.tvWelcomeResident.text = "$roleLabel: ${user?.fullName ?: roleLabel}"
+        binding.tvResidentFlat.text = "$unitLabel: ${user?.flatNumber ?: "N/A"}"
     }
 
     private fun setupRecyclerView() {

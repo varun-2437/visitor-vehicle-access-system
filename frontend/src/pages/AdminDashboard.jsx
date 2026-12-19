@@ -5,6 +5,7 @@ import Toast from "../components/Toast";
 import CampusSketchBG from "../components/CampusSketchBG";
 import CampusVehicleStats from "../components/CampusVehicleStats";
 import RfidRegistryPanel from "../components/RfidRegistryPanel";
+import PermanentVehiclesPanel from "../components/PermanentVehiclesPanel";
 import { formatDateTime, getDateKey, formatDateGroupHeader, formatPassId, getPresetDateRange } from "../utils/datetime";
 import { exportToCSV } from "../utils/exportCsv";
 import {
@@ -270,7 +271,8 @@ export default function AdminDashboard() {
   const filterByRole = (list) => {
     if (roleFilter === "all") return list;
     if (roleFilter === "admin") return list.filter((u) => u.role === "admin");
-    if (roleFilter === "resident") return list.filter((u) => u.role === "resident");
+    if (roleFilter === "resident" || roleFilter === "parent") return list.filter((u) => u.role === "resident" || u.role === "parent");
+    if (roleFilter === "faculty") return list.filter((u) => u.role === "faculty");
     if (roleFilter === "guard") return list.filter((u) => u.role === "guard");
     if (roleFilter === "other") return list.filter((u) => u.role !== "admin" && u.role !== "resident" && u.role !== "guard");
     return list;
@@ -463,7 +465,8 @@ export default function AdminDashboard() {
                 >
                   <option value="all">All Roles</option>
                   <option value="admin">Admins Only</option>
-                  <option value="resident">Residents Only</option>
+                  <option value="parent">Parents Only</option>
+                  <option value="faculty">Faculty Only</option>
                   <option value="guard">Guards Only</option>
                   <option value="other">Others Only</option>
                 </select>
@@ -627,6 +630,13 @@ export default function AdminDashboard() {
           >
             <KeyIcon size={16} /> RFID Registry
           </button>
+          <button
+            className={`tab ${activeTab === "permanent" ? "active" : ""}`}
+            onClick={() => setActiveTab("permanent")}
+            style={{ display: "flex", alignItems: "center", gap: "6px" }}
+          >
+            <KeyIcon size={16} /> Permanent Vehicles
+          </button>
         </div>
 
         {activeTab === "pending" && (
@@ -703,7 +713,7 @@ export default function AdminDashboard() {
             </div>
 
             {showCreateForm && (() => {
-              const isCreateUserDisabled = !formData.full_name.trim() || !formData.username.trim() || !formData.email.trim() || !formData.password.trim() || (formData.role === "resident" && !formData.flat_number.trim());
+              const isCreateUserDisabled = !formData.full_name.trim() || !formData.username.trim() || !formData.email.trim() || !formData.password.trim() || ((formData.role === "resident" || formData.role === "parent" || formData.role === "faculty") && !formData.flat_number.trim());
               return (
                 <form className="create-form" onSubmit={handleCreateUser}>
                   <div className="form-row">
@@ -715,8 +725,8 @@ export default function AdminDashboard() {
                     <div className="form-group"><label>Password *</label><input type="password" value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} required /></div>
                   </div>
                   <div className="form-row">
-                    <div className="form-group"><label>Role *</label><select value={formData.role} onChange={(e) => setFormData({ ...formData, role: e.target.value })}><option value="resident">Resident</option><option value="guard">Security Guard</option><option value="admin">Admin</option></select></div>
-                    <div className="form-group"><label>Flat Number {formData.role === "resident" && "*"}</label><input value={formData.flat_number} onChange={(e) => setFormData({ ...formData, flat_number: e.target.value })} required={formData.role === "resident"} /></div>
+                    <div className="form-group"><label>Role *</label><select value={formData.role} onChange={(e) => setFormData({ ...formData, role: e.target.value })}><option value="parent">Parent</option><option value="faculty">Faculty</option><option value="guard">Security Guard</option><option value="admin">Admin</option></select></div>
+                    <div className="form-group"><label>{formData.role === "faculty" ? "Department / Cabin *" : formData.role === "parent" || formData.role === "resident" ? "Student Roll No *" : "Unit / Dept"}</label><input value={formData.flat_number} onChange={(e) => setFormData({ ...formData, flat_number: e.target.value })} required={formData.role === "resident" || formData.role === "parent" || formData.role === "faculty"} /></div>
                   </div>
                   <button type="submit" className="btn btn-primary" disabled={isCreateUserDisabled}>Create User</button>
                 </form>
@@ -876,7 +886,7 @@ export default function AdminDashboard() {
                               </td>
                               <td><strong>{log.visitor_pass?.visitor_name || log.visitor_name || "—"}</strong></td>
                               <td><code>{log.visitor_pass?.vehicle_number || log.vehicle_number || "—"}</code></td>
-                              <td>{log.visitor_pass?.purpose || (log.access_method === "rfid" ? "Pre-Registered RFID" : "—")}</td>
+                              <td>{log.purpose || log.visitor_pass?.purpose || (log.access_method === "rfid" ? "Pre-Registered RFID" : "—")}</td>
                               <td>{log.visitor_pass?.resident?.full_name || "—"} ({log.visitor_pass?.resident?.flat_number || "Gate"})</td>
                               <td>{log.guard?.full_name || "—"}</td>
                               <td>{formatDateTime(log.timestamp)}</td>
@@ -929,6 +939,10 @@ export default function AdminDashboard() {
 
         {activeTab === "rfid" && (
           <RfidRegistryPanel canManage={true} onLogUpdate={fetchLogs} />
+        )}
+
+        {activeTab === "permanent" && (
+          <PermanentVehiclesPanel isAdmin={true} onChanged={fetchLogs} setToast={setToast} />
         )}
 
         {activeTab === "apikeys" && (

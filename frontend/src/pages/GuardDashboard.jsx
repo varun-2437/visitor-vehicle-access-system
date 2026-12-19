@@ -10,6 +10,7 @@ import PrintablePassModal from "../components/PrintablePassModal";
 import CampusVehicleStats from "../components/CampusVehicleStats";
 import ANPRScannerSegment from "../components/ANPRScannerSegment";
 import RfidRegistryPanel from "../components/RfidRegistryPanel";
+import PermanentVehiclesPanel from "../components/PermanentVehiclesPanel";
 import {
   KeyboardIcon,
   SearchIcon,
@@ -696,6 +697,13 @@ export default function GuardDashboard() {
           >
             <QrTicketIcon size={16} /> RFID Registry
           </button>
+          <button
+            className={`tab ${activeTab === "permanent" ? "active" : ""}`}
+            onClick={() => setActiveTab("permanent")}
+            style={{ display: "flex", alignItems: "center", gap: "6px" }}
+          >
+            <QrTicketIcon size={16} /> Permanent Vehicles
+          </button>
         </div>
 
         {/* Tab 1: Gate Scanner & Manual Entry */}
@@ -1101,6 +1109,10 @@ export default function GuardDashboard() {
           <RfidRegistryPanel canManage={false} onLogUpdate={fetchTodayData} />
         )}
 
+        {activeTab === "permanent" && (
+          <PermanentVehiclesPanel isAdmin={false} onChanged={fetchTodayData} setToast={setToast} />
+        )}
+
         {/* Tab 3: Today's Entry / Exit Activity Logs */}
         {activeTab === "logs" && (
           <div className="panel">
@@ -1281,7 +1293,7 @@ export default function GuardDashboard() {
                         </td>
                         <td><code>{log.visitor_pass?.vehicle_number || log.vehicle_number || "—"}</code></td>
                         <td>{log.visitor_pass?.visitor_name || log.visitor_name || "—"}</td>
-                        <td>{log.visitor_pass?.purpose || (log.access_method === "rfid" ? "Pre-Registered RFID" : "—")}</td>
+                        <td>{log.purpose || log.visitor_pass?.purpose || (log.access_method === "rfid" ? "Pre-Registered RFID" : "—")}</td>
                         <td>{log.visitor_pass?.resident?.full_name || "—"} ({log.visitor_pass?.resident?.flat_number || "Gate"})</td>
                         <td>{log.guard?.full_name || "—"}</td>
                         <td>{formatDateTime(log.timestamp)}</td>

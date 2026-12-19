@@ -127,7 +127,7 @@ class AdminUsersFragment : Fragment() {
         val etPass = EditText(ctx).apply { hint = "Password *" }
         val etFlat = EditText(ctx).apply { hint = "Flat / Unit (e.g. A-101)" }
         val spRole = Spinner(ctx).apply {
-            adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_dropdown_item, listOf("resident", "guard", "admin", "camera"))
+            adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_dropdown_item, listOf("parent", "faculty", "guard", "admin", "camera"))
         }
         listOf(etFull, etUser, etEmail, etPass, etFlat, spRole).forEach { layout.addView(it) }
 

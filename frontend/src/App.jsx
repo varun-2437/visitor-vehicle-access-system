@@ -20,7 +20,9 @@ function HomeRedirect() {
 
   const roleHomeMap = {
     admin: "/admin",
-    resident: "/resident",
+    parent: "/parent",
+    resident: "/parent",
+    faculty: "/faculty",
     guard: "/guard",
   };
 
@@ -52,9 +54,21 @@ function App() {
             </ProtectedRoute>
           } />
 
+          <Route path="/parent" element={
+            <ProtectedRoute allowedRoles={["parent", "resident"]}>
+              <ResidentDashboard portalRole="parent" />
+            </ProtectedRoute>
+          } />
+
           <Route path="/resident" element={
-            <ProtectedRoute allowedRoles={["resident"]}>
-              <ResidentDashboard />
+            <ProtectedRoute allowedRoles={["parent", "resident"]}>
+              <ResidentDashboard portalRole="parent" />
+            </ProtectedRoute>
+          } />
+
+          <Route path="/faculty" element={
+            <ProtectedRoute allowedRoles={["faculty"]}>
+              <ResidentDashboard portalRole="faculty" />
             </ProtectedRoute>
           } />
 

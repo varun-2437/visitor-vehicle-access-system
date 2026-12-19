@@ -70,7 +70,9 @@ export default function Navbar() {
 
   const roleHomeMap = {
     admin: "/admin",
-    resident: "/resident",
+    resident: "/parent",
+    parent: "/parent",
+    faculty: "/faculty",
     guard: "/guard",
   };
 
@@ -78,13 +80,17 @@ export default function Navbar() {
 
   const roleLabel = {
     admin: "System Admin",
-    resident: "Resident",
+    resident: "Parent",
+    parent: "Parent",
+    faculty: "Faculty",
     guard: "Security Guard",
   };
 
   const pageTitleMap = {
     "/admin": "Admin Console",
-    "/resident": "Resident Portal",
+    "/resident": "Parent Portal",
+    "/parent": "Parent Portal",
+    "/faculty": "Faculty Portal",
     "/guard": "Gate Guard Terminal",
   };
 
