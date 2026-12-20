@@ -160,8 +160,9 @@ def run_anpr_inference(
     start_time = time.time()
     detected_plate = ""
     confidence = 0.0
-    model_name = "Fast-ALPR (YOLOv9 + CCT-S-v2 Transformer)"
+    model_name = "Plate Reader (YOLO11l + TrOCR)"
     preview_base64 = None
+    error_detail = None
 
     if manual_hint and manual_hint.strip():
         detected_plate = extract_valid_plate(manual_hint) or normalize_plate_string(manual_hint)[:11]
@@ -169,7 +170,7 @@ def run_anpr_inference(
         model_name = "Simulator / Manual Override"
 
     elif image_bytes and len(image_bytes) > 0:
-        # ── Tier 0: Plate Reader HTTP Service (YOLOv8 + TrOCR on :7860, snapshot-only) ──
+        # ── Tier 0: Plate Reader HTTP Service (YOLO11l + TrOCR on :7860, snapshot-only) ──
         plate_reader_url = os.getenv("PLATE_READER_URL", "http://127.0.0.1:7860/api/v1/plates")
         if plate_reader_url and allow_slow_ocr:
             try:
@@ -191,12 +192,18 @@ def run_anpr_inference(
                             "plate": cand_plate,
                             "confidence": cand_conf,
                             "processing_time_ms": round((time.time() - start_time) * 1000, 2),
-                            "model_name": "Plate Reader (YOLOv8 + TrOCR)",
+                            "model_name": "Plate Reader (YOLO11l + TrOCR)",
                             "preview_base64": None,
                             "success": True,
                         }
+                else:
+                    error_detail = f"Plate Reader service returned HTTP {pr_resp.status_code}."
             except Exception as e:
                 print(f"[Plate Reader Service Note]: {e}")
+                error_detail = (
+                    "Plate Reader ML service is unreachable at PLATE_READER_URL "
+                    f"({plate_reader_url}). Start plate-reader locally or configure PLATE_READER_URL in Railway."
+                )
 
     elapsed_ms = round((time.time() - start_time) * 1000, 2)
 
@@ -207,6 +214,7 @@ def run_anpr_inference(
         "model_name": model_name,
         "preview_base64": preview_base64,
         "success": bool(detected_plate),
+        "error_detail": error_detail,
     }
 
 
@@ -251,7 +259,7 @@ async def detect_vehicle_plate(
             confidence=0.0,
             processing_time_ms=inference_result["processing_time_ms"],
             model_name=inference_result["model_name"],
-            message="No vehicle license plate detected in this image. Please position the camera closer or ensure clear lighting.",
+            message=inference_result.get("error_detail") or "No vehicle license plate detected in this image. Please position the camera closer or ensure clear lighting.",
             plate_image_data=inference_result.get("preview_base64"),
             pass_found=False,
             visitor_pass=None,
@@ -922,7 +930,40 @@ def get_anpr_activity_records(
             {"p_from_date": None, "p_to_date": None, "p_all_time": True},
         )
         if isinstance(logs, list):
-            return logs[:20]
+            records = []
+            for log in logs[:50]:
+                vp = log.get("visitor_pass") or {}
+                res = vp.get("resident") or {}
+                guard = log.get("guard") or {}
+                owner_role = log.get("owner_role")
+                action = log.get("action") or "entry"
+                purpose = log.get("purpose") or vp.get("purpose") or (
+                    f"Permanent Vehicle ({owner_role.capitalize()})" if owner_role
+                    else "Pre-Registered RFID" if log.get("rfid_tag_id")
+                    else "—"
+                )
+                records.append({
+                    "log_id": log.get("id"),
+                    "pass_id": log.get("visitor_pass_id"),
+                    "permanent_vehicle_id": log.get("permanent_vehicle_id"),
+                    "rfid_tag_id": log.get("rfid_tag_id"),
+                    "owner_role": owner_role,
+                    "access_method": log.get("access_method") or "qr",
+                    "action": action,
+                    "timestamp": log.get("timestamp"),
+                    "vehicle_number": log.get("vehicle_number") or vp.get("vehicle_number") or "—",
+                    "visitor_name": log.get("visitor_name") or vp.get("visitor_name") or "—",
+                    "purpose": purpose,
+                    "resident_name": res.get("full_name") or (
+                        f"Permanent ({owner_role.capitalize()})" if owner_role else "—"
+                    ),
+                    "flat_number": res.get("flat_number") or (
+                        owner_role.capitalize() if owner_role else "Gate"
+                    ),
+                    "guard_name": guard.get("full_name") or "Guard",
+                    "status": vp.get("status") or ("in_campus" if action == "entry" else "exited"),
+                })
+            return records
     except Exception as supa_err:
         print(f"⚠️ Supabase activity-records lookup failed: {supa_err}")
     return []

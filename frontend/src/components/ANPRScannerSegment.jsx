@@ -39,7 +39,7 @@ export default function ANPRScannerSegment({
   // Network info for phone camera connection
   const [networkInfo, setNetworkInfo] = useState({
     lan_ip: window.location.hostname,
-    phone_camera_url: `http://${window.location.hostname}:5173/phone-camera`,
+    phone_camera_url: `${window.location.origin}/phone-camera`,
     qr_data_uri: null,
   });
 
@@ -612,7 +612,7 @@ export default function ANPRScannerSegment({
                   <img
                     src={
                       remoteFrameStatus?.stream_state === "streaming"
-                        ? `http://${window.location.hostname}:8000/api/anpr/mjpeg-feed`
+                        ? `${(API.defaults.baseURL || "").replace(/\/+$/, "")}/api/anpr/mjpeg-feed`
                         : remoteFrameStatus.preview_base64
                     }
                     alt="Live Mobile Gate Camera Feed"
@@ -1271,6 +1271,12 @@ export default function ANPRScannerSegment({
                     <td>
                       {r.pass_id ? (
                         <span className="pass-id-tag">{formatPassId(r.pass_id)}</span>
+                      ) : r.permanent_vehicle_id ? (
+                        <span className="badge badge-approved">
+                          {(r.owner_role || "PERM").toUpperCase()}
+                        </span>
+                      ) : r.rfid_tag_id ? (
+                        <span className="badge badge-approved">RFID</span>
                       ) : (
                         <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>Walk-In</span>
                       )}
@@ -1289,7 +1295,7 @@ export default function ANPRScannerSegment({
                     </td>
                     <td>
                       <span className={`badge badge-${r.action}`}>
-                        {r.action.toUpperCase()}
+                        {(r.action || "").toUpperCase()}
                       </span>
                     </td>
                     <td>{r.guard_name}</td>

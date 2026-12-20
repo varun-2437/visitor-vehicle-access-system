@@ -150,4 +150,5 @@ def read_response(*, numbers_only):
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=7860)
+    import os
+    app.run(host=os.getenv("HOST", "0.0.0.0"), port=int(os.getenv("PORT", "7860")))

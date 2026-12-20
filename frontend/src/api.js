@@ -3,6 +3,8 @@ import QRCode from "qrcode";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./supabaseConfig";
 
 const getBaseURL = () => {
+  const envBase = (import.meta.env.VITE_API_BASE_URL || "").trim().replace(/\/+$/, "");
+  if (envBase) return envBase;
   const hostname = (typeof window !== "undefined" && window.location.hostname) || "localhost";
   return `http://${hostname}:8000`;
 };
@@ -191,7 +193,7 @@ async function routeToSupabase(config) {
       ? new Date(params.to_date).getTime()
       : new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
 
-    const [passesRes, logsRes] = await Promise.all([
+    const [passesRes, logsRes, permRes, rfidRes] = await Promise.all([
       callRpc("vvas_api_get_passes", {
         p_user_id: 1,
         p_role: "admin",
@@ -204,12 +206,28 @@ async function routeToSupabase(config) {
         p_to_date: null,
         p_all_time: true,
       }),
+      callRpc("vvas_list_permanent_vehicles", { p_role: null }).catch(() => ({ data: [] })),
+      callRpc("vvas_list_rfid_tags").catch(() => ({ data: [] })),
     ]);
 
     const passes = Array.isArray(passesRes.data) ? passesRes.data : [];
     const logs = Array.isArray(logsRes.data) ? logsRes.data : [];
+    const permVehicles = Array.isArray(permRes.data) ? permRes.data : [];
+    const rfidTags = Array.isArray(rfidRes.data) ? rfidRes.data : [];
 
-    const vehicles_inside = passes.filter((p) => p.status === "in_campus").length;
+    const linkedRfids = new Set(
+      permVehicles
+        .map((pv) => (pv.rfid_tag_uid || "").trim().toUpperCase())
+        .filter(Boolean)
+    );
+
+    const passInside = passes.filter((p) => p.status === "in_campus" || p.status === "used").length;
+    const permInside = permVehicles.filter((pv) => pv.last_status === "inside").length;
+    const standaloneRfidInside = rfidTags.filter(
+      (t) => t.last_status === "inside" && !linkedRfids.has((t.tag_uid || "").trim().toUpperCase())
+    ).length;
+
+    const vehicles_inside = passInside + permInside + standaloneRfidInside;
     const not_inside_passes = passes.filter(
       (p) => p.status === "not_inside" || p.status === "approved"
     ).length;
