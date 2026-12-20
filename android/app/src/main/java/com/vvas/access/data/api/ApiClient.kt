@@ -64,7 +64,7 @@ object ApiClient {
                         ?.removePrefix("supabase-direct-")
                         ?.toIntOrNull()
                     val currentUserId = tokenUserId ?: sessionManager.currentUser?.id ?: 1
-                    val currentRole = sessionManager.userRole ?: "resident"
+                    val currentRole = sessionManager.userRole ?: "parent"
 
                     fun readBodyJson(): JSONObject {
                         val body = original.body ?: return JSONObject()
@@ -148,7 +148,7 @@ object ApiClient {
                         }
                         path.endsWith("/api/auth/register") -> {
                             val src = readBodyJson()
-                            val role = src.optString("role", "resident")
+                            val role = src.optString("role", "parent")
                             "vvas_signup" to JSONObject().apply {
                                 put("p_username", src.optString("username"))
                                 put("p_email", src.optString("email"))
@@ -209,7 +209,7 @@ object ApiClient {
                                 put("p_tag_uid", src.optString("tag_uid"))
                                 put("p_owner_name", src.optString("owner_name"))
                                 put("p_vehicle_number", src.optString("vehicle_number"))
-                                put("p_role_label", src.optString("role_label", "Resident"))
+                                put("p_role_label", src.optString("role_label", "Parent"))
                                 put("p_flat_or_dept", src.optString("flat_or_dept", ""))
                             }
                         }

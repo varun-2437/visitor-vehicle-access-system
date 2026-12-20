@@ -49,7 +49,7 @@ export default function AdminDashboard() {
 
   const [toast, setToast] = useState({ message: "", type: "info" });
   const [formData, setFormData] = useState({
-    username: "", email: "", password: "", full_name: "", role: "resident", flat_number: "",
+    username: "", email: "", password: "", full_name: "", role: "parent", flat_number: "",
   });
   const [apiKeyDescription, setApiKeyDescription] = useState("");
   const [newApiKey, setNewApiKey] = useState(null);
@@ -96,8 +96,8 @@ export default function AdminDashboard() {
       { label: "Visitor Name", accessor: (r) => r.visitor_pass?.visitor_name || "N/A" },
       { label: "Vehicle Number", accessor: (r) => r.visitor_pass?.vehicle_number || "N/A" },
       { label: "Purpose of Visit", accessor: (r) => r.visitor_pass?.purpose || "N/A" },
-      { label: "Host Resident", accessor: (r) => r.visitor_pass?.resident?.full_name || "N/A" },
-      { label: "Flat Number", accessor: (r) => r.visitor_pass?.resident?.flat_number || "N/A" },
+      { label: "Host / Student / Dept", accessor: (r) => r.visitor_pass?.resident?.full_name || r.owner_role || "N/A" },
+      { label: "Roll No / Dept / Flat", accessor: (r) => r.visitor_pass?.resident?.flat_number || "N/A" },
       { label: "Logged By Guard", accessor: (r) => r.guard?.full_name || "N/A" },
       { label: "Timestamp", accessor: (r) => formatDateTime(r.timestamp) },
     ]);
@@ -166,7 +166,7 @@ export default function AdminDashboard() {
     try {
       await API.post("/api/auth/register", formData);
       setMessage(`User '${formData.username}' created and approved successfully!`);
-      setFormData({ username: "", email: "", password: "", full_name: "", role: "resident", flat_number: "" });
+      setFormData({ username: "", email: "", password: "", full_name: "", role: "parent", flat_number: "" });
       setShowCreateForm(false);
       fetchUsers();
     } catch (err) {
@@ -274,7 +274,7 @@ export default function AdminDashboard() {
     if (roleFilter === "resident" || roleFilter === "parent") return list.filter((u) => u.role === "resident" || u.role === "parent");
     if (roleFilter === "faculty") return list.filter((u) => u.role === "faculty");
     if (roleFilter === "guard") return list.filter((u) => u.role === "guard");
-    if (roleFilter === "other") return list.filter((u) => u.role !== "admin" && u.role !== "resident" && u.role !== "guard");
+    if (roleFilter === "other") return list.filter((u) => !["admin", "resident", "parent", "faculty", "guard"].includes(u.role));
     return list;
   };
 
@@ -863,7 +863,7 @@ export default function AdminDashboard() {
                             <th>Visitor Name</th>
                             <th>Vehicle Number</th>
                             <th>Purpose of Visit</th>
-                            <th>Host Resident / Flat</th>
+                            <th>Host / Student / Dept</th>
                             <th>Scanned By Guard</th>
                             <th>Time Recorded</th>
                             <th>Mark Exit</th>

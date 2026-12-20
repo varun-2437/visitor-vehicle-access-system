@@ -147,8 +147,8 @@ export default function GuardDashboard() {
       { label: "Visitor Name", accessor: "visitor_name" },
       { label: "Vehicle Number", accessor: (r) => r.vehicle_number || "N/A" },
       { label: "Purpose", accessor: (r) => r.purpose || "N/A" },
-      { label: "Resident Name", accessor: (r) => r.resident?.full_name || "N/A" },
-      { label: "Flat Number", accessor: (r) => r.resident?.flat_number || "N/A" },
+      { label: "Host / Student / Dept", accessor: (r) => r.resident?.full_name || "N/A" },
+      { label: "Roll No / Dept / Flat", accessor: (r) => r.resident?.flat_number || "N/A" },
       { label: "Pass Status", accessor: "status" },
       { label: "Expires Date & Time", accessor: (r) => formatDateTime(r.expires_at) },
     ]);
@@ -163,8 +163,8 @@ export default function GuardDashboard() {
       { label: "Vehicle Number", accessor: (r) => r.visitor_pass?.vehicle_number || "N/A" },
       { label: "Visitor Name", accessor: (r) => r.visitor_pass?.visitor_name || "N/A" },
       { label: "Purpose of Visit", accessor: (r) => r.visitor_pass?.purpose || "N/A" },
-      { label: "Resident Name", accessor: (r) => r.visitor_pass?.resident?.full_name || "N/A" },
-      { label: "Flat Number", accessor: (r) => r.visitor_pass?.resident?.flat_number || "N/A" },
+      { label: "Host / Student / Dept", accessor: (r) => r.visitor_pass?.resident?.full_name || r.owner_role || "N/A" },
+      { label: "Roll No / Dept / Flat", accessor: (r) => r.visitor_pass?.resident?.flat_number || "N/A" },
       { label: "Logged By Guard", accessor: (r) => r.guard?.full_name || "N/A" },
       { label: "Timestamp", accessor: (r) => formatDateTime(r.timestamp) },
     ]);
@@ -412,7 +412,7 @@ export default function GuardDashboard() {
               <div className="detail-row"><strong>Vehicle Number:</strong> <code>{scanResult.visitor_pass.vehicle_number || "Not specified"}</code></div>
               <div className="detail-row"><strong>Purpose:</strong> {scanResult.visitor_pass.purpose || "Not specified"}</div>
               <div className="detail-row"><strong>Vehicle Status:</strong> {renderStatusBadge(scanResult.visitor_pass.status)}</div>
-              <div className="detail-row"><strong>Host Resident:</strong> {scanResult.visitor_pass.resident?.full_name || "—"} ({scanResult.visitor_pass.resident?.flat_number || "Gate"})</div>
+              <div className="detail-row"><strong>Host / Parent / Faculty:</strong> {scanResult.visitor_pass.resident?.full_name || "—"} ({scanResult.visitor_pass.resident?.flat_number || "Gate"})</div>
               <div className="detail-row"><strong>Expires / Valid Until:</strong> {formatDateTime(scanResult.visitor_pass.expires_at)}</div>
             </div>
 
@@ -922,7 +922,7 @@ export default function GuardDashboard() {
                   <input
                     type="text"
                     className="search-input"
-                    placeholder="Search passes by visitor name, vehicle number, host resident, flat..."
+                    placeholder="Search passes by visitor name, vehicle number, parent/faculty, roll no/dept..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
@@ -1038,7 +1038,7 @@ export default function GuardDashboard() {
                       <th>Visitor Name</th>
                       <th>Vehicle Number</th>
                       <th>Purpose</th>
-                      <th>Host Resident / Flat</th>
+                      <th>Host / Student / Dept</th>
                       <th>Pass Status</th>
                       <th>Expires Date & Time</th>
                       <th>Action / Pass</th>
@@ -1266,7 +1266,7 @@ export default function GuardDashboard() {
                       <th>Vehicle Number</th>
                       <th>Visitor Name</th>
                       <th>Purpose of Visit</th>
-                      <th>Host Resident / Flat</th>
+                      <th>Host / Student / Dept</th>
                       <th>Logged By Guard</th>
                       <th>Logged Date & Time</th>
                       <th>Action</th>

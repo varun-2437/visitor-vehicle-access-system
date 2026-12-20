@@ -17,7 +17,7 @@ class SessionManager(context: Context) {
         private const val KEY_AUTH_TOKEN = "key_auth_token"
         private const val KEY_USER_DATA = "key_user_data"
         const val DEFAULT_SERVER_URL = "https://dvwrtqhwzzwdgfanimnd.supabase.co/"
-        const val DEFAULT_CAMERA_SERVER_URL = "http://10.254.220.166:8000/"
+        const val DEFAULT_CAMERA_SERVER_URL = "https://visitor-vehicle-access-system-production.up.railway.app/"
     }
 
     var cameraServerUrl: String

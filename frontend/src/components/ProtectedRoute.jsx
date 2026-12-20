@@ -13,7 +13,9 @@ export default function ProtectedRoute({ children, allowedRoles }) {
     // Redirect to their correct dashboard
     const dashboardMap = {
       admin: "/admin",
-      resident: "/resident",
+      parent: "/parent",
+      resident: "/parent",
+      faculty: "/faculty",
       guard: "/guard",
     };
     return <Navigate to={dashboardMap[user.role] || "/login"} replace />;

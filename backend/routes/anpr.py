@@ -48,6 +48,52 @@ def _supabase_rpc(name: str, payload: dict):
     )
     resp.raise_for_status()
     return resp.json()
+
+
+class _SupaPass:
+    pass
+
+
+def _supa_pass_obj(p: dict):
+    mp = _SupaPass()
+    mp.id = p.get("id")
+    mp.visitor_name = p.get("visitor_name") or "—"
+    mp.vehicle_number = p.get("vehicle_number")
+    mp.purpose = p.get("purpose")
+    mp.status = (p.get("status") or "not_inside").lower()
+    mp.qr_token = p.get("qr_token")
+    mp.resident_id = p.get("resident_id") or 1
+    mp.resident = p.get("resident") or {
+        "id": mp.resident_id,
+        "full_name": p.get("resident_name") or "Host",
+        "flat_number": p.get("flat_number") or "Gate",
+    }
+    mp.resident_name = mp.resident.get("full_name") if isinstance(mp.resident, dict) else p.get("resident_name")
+    mp.flat_number = mp.resident.get("flat_number") if isinstance(mp.resident, dict) else p.get("flat_number")
+    mp.qr_image_path = p.get("qr_image_path")
+    mp.created_at = p.get("created_at") or datetime.utcnow()
+    mp.expires_at = p.get("expires_at") or datetime.utcnow()
+    return mp
+
+
+def _match_pass_supabase(clean_detected: str):
+    if not clean_detected:
+        return None
+    try:
+        supa_passes = _supabase_rpc(
+            "vvas_api_get_passes",
+            {"p_user_id": 1, "p_role": "admin", "p_from_date": None, "p_to_date": None, "p_all_time": True},
+        )
+        if isinstance(supa_passes, list):
+            for p in supa_passes:
+                v_num = p.get("vehicle_number")
+                if v_num and normalize_plate_string(v_num) == clean_detected:
+                    status = (p.get("status") or "").lower()
+                    if status in ("not_inside", "in_campus", "approved"):
+                        return _supa_pass_obj(p)
+    except Exception as supa_err:
+        print(f"⚠️ Supabase pass lookup failed: {supa_err}")
+    return None
 from schemas import (
     ANPRDetectResponse,
     ANPRLogRequest,
@@ -327,8 +373,8 @@ def log_anpr_entry_exit(
     current_user: User = Depends(require_role("guard", "admin")),
 ):
     """
-    Logs vehicle access (entry or exit) based on the number plate fetched from the model.
-    Updates pass status and records access log automatically.
+    Logs vehicle access (entry or exit) directly to Supabase based on the number plate.
+    Checks verified permanent vehicles (Parent/Faculty) first, then active passes, then walk-in.
     """
     raw_clean = normalize_plate_string(data.vehicle_number)
     valid_plate = extract_valid_plate(data.vehicle_number)
@@ -338,104 +384,113 @@ def log_anpr_entry_exit(
             detail="Invalid vehicle number plate format. Please capture or enter a valid plate (e.g. MH14DX5842).",
         )
     clean_plate = valid_plate or raw_clean
+    action = (data.action or "entry").lower()
 
-    target_pass = None
-
-    # If specific pass ID is provided
-    if data.pass_id:
-        target_pass = db.query(VisitorPass).filter(VisitorPass.id == data.pass_id).first()
-
-    # Otherwise look up by vehicle number
-    if not target_pass:
-        candidates = db.query(VisitorPass).filter(VisitorPass.vehicle_number.isnot(None)).all()
-        for p in candidates:
-            if normalize_plate_string(p.vehicle_number) == clean_plate:
-                target_pass = p
-                if data.action == "entry" and p.status in [PassStatus.not_inside, PassStatus.approved]:
-                    break
-                elif data.action == "exit" and p.status in [PassStatus.in_campus, PassStatus.used]:
-                    break
-
-    # If an existing pass is found, update it
-    if target_pass:
-        if data.action == "entry":
-            target_pass.status = PassStatus.in_campus
-        else:
-            target_pass.status = PassStatus.exited
-
-        log = AccessLog(
-            visitor_pass_id=target_pass.id,
-            scanned_by=current_user.id,
-            action=data.action,
-            access_method="anpr",
+    # 1. Check active/specific visitor pass in Supabase
+    matched = None
+    try:
+        supa_passes = _supabase_rpc(
+            "vvas_api_get_passes",
+            {"p_user_id": 1, "p_role": "admin", "p_from_date": None, "p_to_date": None, "p_all_time": True},
         )
-        db.add(log)
-        db.commit()
-        db.refresh(target_pass)
+        if isinstance(supa_passes, list):
+            if data.pass_id:
+                matched = next((p for p in supa_passes if p.get("id") == data.pass_id), None)
+            if not matched:
+                for p in supa_passes:
+                    if p.get("vehicle_number") and normalize_plate_string(p.get("vehicle_number")) == clean_plate:
+                        st = (p.get("status") or "").lower()
+                        if action == "entry" and st in ("not_inside", "approved"):
+                            matched = p
+                            break
+                        if action == "exit" and st in ("in_campus", "used"):
+                            matched = p
+                            break
+    except Exception as supa_err:
+        print(f"⚠️ Supabase log-entry-exit pass lookup failed: {supa_err}")
 
+    if matched and matched.get("qr_token"):
+        st = (matched.get("status") or "").lower()
+        if action == "entry" and st == "in_campus":
+            raise HTTPException(
+                status_code=400,
+                detail=f"Vehicle {clean_plate} is already inside campus. Switch to Vehicle Exit to log exit.",
+            )
+        if action == "exit" and st not in ("in_campus", "used"):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Cannot log EXIT: Vehicle {clean_plate} is not currently inside campus.",
+            )
+        res = _supabase_rpc(
+            "vvas_verify_qr",
+            {"p_qr_token": matched["qr_token"], "p_action": action, "p_scanned_by": current_user.id or 5},
+        )
+        vp = res.get("visitor_pass") if isinstance(res, dict) else None
         return QRVerifyResponse(
-            valid=True,
-            message=f"ANPR Verified: Vehicle {clean_plate} logged as {data.action.upper()} successfully!",
-            visitor_pass=target_pass,
+            valid=bool(res.get("valid", True)) if isinstance(res, dict) else True,
+            message=(res.get("message") if isinstance(res, dict) else None)
+            or f"ANPR Verified: Vehicle {clean_plate} logged as {action.upper()}.",
+            visitor_pass=_supa_pass_obj(vp) if isinstance(vp, dict) else _supa_pass_obj(matched),
         )
 
-    # If no pre-approved pass exists: block EXIT without an active ENTRY
-    if data.action == "exit":
+    # 2. Check verified permanent vehicle (Parent / Faculty)
+    try:
+        pv = _supabase_rpc("vvas_lookup_permanent_plate", {"p_vehicle_number": clean_plate})
+        if isinstance(pv, dict) and pv.get("is_valid"):
+            logged = _supabase_rpc(
+                "vvas_log_permanent_vehicle_access",
+                {"p_id": pv["id"], "p_action": action, "p_scanned_by": current_user.id or 5, "p_access_method": "anpr"},
+            )
+            return QRVerifyResponse(
+                valid=True,
+                message=(logged.get("message") if isinstance(logged, dict) else None)
+                or f"Permanent Vehicle {clean_plate} logged as {action.upper()}.",
+                visitor_pass=None,
+            )
+    except Exception as pv_err:
+        print(f"⚠️ Supabase permanent lookup failed: {pv_err}")
+
+    # 3. No pass & no verified permanent vehicle: block EXIT without active ENTRY
+    if action == "exit":
         raise HTTPException(
             status_code=400,
             detail=f"Cannot log EXIT: Vehicle {clean_plate} has no active ENTRY inside campus.",
         )
 
-    # Otherwise for ENTRY, automatically create a walk-in pass for this vehicle
-    resident_id = current_user.id
-    if data.flat_number:
-        res = db.query(User).filter(User.flat_number == data.flat_number).first()
-        if res:
-            resident_id = res.id
-
-    new_pass = VisitorPass(
-        visitor_name=data.visitor_name or f"Visitor ({clean_plate})",
-        vehicle_number=clean_plate,
-        purpose=data.purpose or "ANPR Automated Gate Entry",
-        resident_id=resident_id,
-        status=PassStatus.in_campus if data.action == "entry" else PassStatus.exited,
-        expires_at=datetime.utcnow() + timedelta(hours=24),
+    # 4. Walk-in ENTRY via Supabase
+    manual_res = _supabase_rpc(
+        "vvas_api_manual_entry",
+        {
+            "p_visitor_name": data.visitor_name or f"Visitor ({clean_plate})",
+            "p_vehicle_number": clean_plate,
+            "p_purpose": data.purpose or "ANPR Automated Gate Entry",
+            "p_action": "entry",
+            "p_scanned_by": current_user.id or 5,
+        },
     )
-    db.add(new_pass)
-    db.commit()
-    db.refresh(new_pass)
-
-    new_pass.qr_image_path = generate_qr_code_file(new_pass.qr_token)
-    db.commit()
-    db.refresh(new_pass)
-
-    log = AccessLog(
-        visitor_pass_id=new_pass.id,
-        scanned_by=current_user.id,
-        action=data.action,
-        access_method="anpr",
-    )
-    db.add(log)
-    db.commit()
-    db.refresh(new_pass)
-
+    vp = manual_res.get("visitor_pass") if isinstance(manual_res, dict) else None
     return QRVerifyResponse(
         valid=True,
-        message=f"ANPR Auto-Registration: Vehicle {clean_plate} logged as {data.action.upper()}.",
-        visitor_pass=new_pass,
+        message=(manual_res.get("message") if isinstance(manual_res, dict) else None)
+        or f"ANPR Auto-Registration: Vehicle {clean_plate} logged as ENTRY.",
+        visitor_pass=_supa_pass_obj(vp) if isinstance(vp, dict) else None,
     )
 
 
 @router.get("/network-info")
 def get_network_info():
-    """Returns the local IP address and phone camera connection link with QR code."""
+    """Returns the LAN IP / public frontend URL and phone camera connection link with QR code."""
     lan_ip = get_lan_ip()
-    phone_url = f"http://{lan_ip}:5173/phone-camera"
+    frontend_url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
+    if not frontend_url and os.getenv("RAILWAY_ENVIRONMENT"):
+        frontend_url = "https://visitor-vehicle-access-system.vercel.app"
+    phone_url = f"{frontend_url}/phone-camera" if frontend_url else f"http://{lan_ip}:5173/phone-camera"
     qr_data_uri = generate_qr_code_file(phone_url)
     return {
         "lan_ip": lan_ip,
         "phone_camera_url": phone_url,
         "qr_data_uri": qr_data_uri,
+        "plate_reader_configured": bool(os.getenv("PLATE_READER_URL")),
     }
 
 
@@ -482,6 +537,25 @@ def update_remote_stream_status(
 def _serialize_pass_dict(p: Optional[VisitorPass]) -> Optional[dict]:
     if not p:
         return None
+    res = p.resident
+    if isinstance(res, dict):
+        res_dict = {
+            "id": res.get("id"),
+            "username": res.get("username"),
+            "full_name": res.get("full_name"),
+            "flat_number": res.get("flat_number"),
+        }
+    elif res:
+        res_dict = {
+            "id": res.id,
+            "username": res.username,
+            "full_name": res.full_name,
+            "flat_number": res.flat_number,
+        }
+    else:
+        res_dict = None
+    created_at = p.created_at.isoformat() if hasattr(p.created_at, "isoformat") else p.created_at
+    expires_at = p.expires_at.isoformat() if hasattr(p.expires_at, "isoformat") else p.expires_at
     return {
         "id": p.id,
         "visitor_name": p.visitor_name,
@@ -489,15 +563,10 @@ def _serialize_pass_dict(p: Optional[VisitorPass]) -> Optional[dict]:
         "purpose": p.purpose,
         "qr_token": p.qr_token,
         "status": p.status.value if hasattr(p.status, "value") else p.status,
-        "created_at": p.created_at.isoformat() if p.created_at else None,
-        "expires_at": p.expires_at.isoformat() if p.expires_at else None,
+        "created_at": created_at,
+        "expires_at": expires_at,
         "qr_image_path": p.qr_image_path,
-        "resident": {
-            "id": p.resident.id,
-            "username": p.resident.username,
-            "full_name": p.resident.full_name,
-            "flat_number": p.resident.flat_number,
-        } if p.resident else None,
+        "resident": res_dict,
     }
 
 
@@ -505,14 +574,7 @@ def _match_pass_for_plate(db: Session, detected_plate: str) -> Optional[VisitorP
     clean_detected = normalize_plate_string(detected_plate)
     if not clean_detected:
         return None
-    matching_pass = None
-    all_passes = db.query(VisitorPass).all()
-    for p in all_passes:
-        if p.vehicle_number and normalize_plate_string(p.vehicle_number) == clean_detected:
-            matching_pass = p
-            if p.status in [PassStatus.not_inside, PassStatus.in_campus, PassStatus.approved]:
-                break
-    return matching_pass
+    return _match_pass_supabase(clean_detected)
 
 
 def _run_background_anpr_worker(raw_bytes: bytes):
@@ -779,13 +841,7 @@ def process_latest_remote_frame(
         detected_plate = cached["detected_plate"]
         clean_detected = normalize_plate_string(detected_plate)
 
-        matching_pass = None
-        all_passes = db.query(VisitorPass).all()
-        for p in all_passes:
-            if p.vehicle_number and normalize_plate_string(p.vehicle_number) == clean_detected:
-                matching_pass = p
-                if p.status in [PassStatus.not_inside, PassStatus.in_campus, PassStatus.approved]:
-                    break
+        matching_pass = _match_pass_supabase(clean_detected)
 
         pass_found = matching_pass is not None
         message = (
@@ -824,13 +880,7 @@ def process_latest_remote_frame(
             visitor_pass=None,
         )
 
-    matching_pass = None
-    all_passes = db.query(VisitorPass).all()
-    for p in all_passes:
-        if p.vehicle_number and normalize_plate_string(p.vehicle_number) == clean_detected:
-            matching_pass = p
-            if p.status in [PassStatus.not_inside, PassStatus.in_campus, PassStatus.approved]:
-                break
+    matching_pass = _match_pass_supabase(clean_detected)
 
     pass_found = matching_pass is not None
     message = (
@@ -892,13 +942,7 @@ def fetch_ip_stream_frame(
             visitor_pass=None,
         )
 
-    matching_pass = None
-    all_passes = db.query(VisitorPass).all()
-    for p in all_passes:
-        if p.vehicle_number and normalize_plate_string(p.vehicle_number) == clean_detected:
-            matching_pass = p
-            if p.status in [PassStatus.not_inside, PassStatus.in_campus, PassStatus.approved]:
-                break
+    matching_pass = _match_pass_supabase(clean_detected)
 
     pass_found = matching_pass is not None
 
@@ -975,43 +1019,72 @@ def get_sample_vehicles_for_testing(
     current_user: User = Depends(require_role("guard", "admin")),
 ):
     """
-    Returns registered vehicle plates with active passes for quick testing of ANPR in UI.
+    Returns registered vehicle plates (permanent Parent/Faculty + active Supabase passes) for ANPR testing.
     """
-    passes = db.query(VisitorPass).filter(VisitorPass.vehicle_number.isnot(None)).order_by(VisitorPass.id.desc()).limit(10).all()
     sample_list = []
     seen = set()
 
-    for p in passes:
-        if p.vehicle_number and p.vehicle_number not in seen:
-            seen.add(p.vehicle_number)
-            sample_list.append({
-                "pass_id": p.id,
-                "vehicle_number": p.vehicle_number,
-                "visitor_name": p.visitor_name,
-                "status": p.status,
-                "purpose": p.purpose or "Visit",
-                "resident_name": p.resident.full_name if p.resident else "Host",
-                "flat_number": p.resident.flat_number if p.resident else "Gate",
-            })
+    try:
+        perm_vehicles = _supabase_rpc("vvas_list_permanent_vehicles", {"p_role": None})
+        if isinstance(perm_vehicles, list):
+            for pv in perm_vehicles:
+                plate = pv.get("vehicle_number")
+                if plate and plate not in seen and pv.get("is_valid"):
+                    seen.add(plate)
+                    sample_list.append({
+                        "pass_id": None,
+                        "permanent_vehicle_id": pv.get("id"),
+                        "vehicle_number": plate,
+                        "visitor_name": pv.get("owner_name") or "Owner",
+                        "status": pv.get("last_status") or "outside",
+                        "purpose": f"Permanent ({(pv.get('owner_role') or 'parent').capitalize()})",
+                        "resident_name": pv.get("owner_name") or "Owner",
+                        "flat_number": pv.get("student_or_dept") or pv.get("flat_number") or "Gate",
+                    })
+    except Exception as perm_err:
+        print(f"⚠️ Supabase permanent vehicles lookup failed: {perm_err}")
 
-    # Add default fallback plates if database has fewer
-    defaults = [
-        {"vehicle_number": "MH14DX5842", "visitor_name": "Suresh Kumar", "purpose": "Guest Visit"},
-        {"vehicle_number": "DL2CAY3188", "visitor_name": "Aarav Sharma", "purpose": "Meeting"},
-        {"vehicle_number": "KA01AB1234", "visitor_name": "Priya Nair", "purpose": "Delivery"},
-        {"vehicle_number": "MH12DE1433", "visitor_name": "Ramesh Kumar", "purpose": "Grocery & Parcel"},
-    ]
-    for d in defaults:
-        if d["vehicle_number"] not in seen:
-            sample_list.append({
-                "pass_id": None,
-                "vehicle_number": d["vehicle_number"],
-                "visitor_name": d["visitor_name"],
-                "status": "not_inside",
-                "purpose": d["purpose"],
-                "resident_name": "Resident Host",
-                "flat_number": "A-101",
-            })
+    try:
+        supa_passes = _supabase_rpc(
+            "vvas_api_get_passes",
+            {"p_user_id": 1, "p_role": "admin", "p_from_date": None, "p_to_date": None, "p_all_time": True},
+        )
+        if isinstance(supa_passes, list):
+            for p in supa_passes[:15]:
+                plate = p.get("vehicle_number")
+                if plate and plate not in seen:
+                    seen.add(plate)
+                    res = p.get("resident") or {}
+                    sample_list.append({
+                        "pass_id": p.get("id"),
+                        "vehicle_number": plate,
+                        "visitor_name": p.get("visitor_name") or "Visitor",
+                        "status": p.get("status") or "not_inside",
+                        "purpose": p.get("purpose") or "Visit",
+                        "resident_name": res.get("full_name") or "Host",
+                        "flat_number": res.get("flat_number") or "Gate",
+                    })
+    except Exception as supa_err:
+        print(f"⚠️ Supabase sample-vehicles lookup failed: {supa_err}")
+
+    if len(sample_list) < 4:
+        defaults = [
+            {"vehicle_number": "MH14DX5842", "visitor_name": "Suresh Kumar", "purpose": "Guest Visit"},
+            {"vehicle_number": "DL2CAY3188", "visitor_name": "Aarav Sharma", "purpose": "Meeting"},
+            {"vehicle_number": "KA01AB1234", "visitor_name": "Priya Nair", "purpose": "Delivery"},
+            {"vehicle_number": "MH12DE1433", "visitor_name": "Ramesh Kumar", "purpose": "Grocery & Parcel"},
+        ]
+        for d in defaults:
+            if d["vehicle_number"] not in seen:
+                sample_list.append({
+                    "pass_id": None,
+                    "vehicle_number": d["vehicle_number"],
+                    "visitor_name": d["visitor_name"],
+                    "status": "not_inside",
+                    "purpose": d["purpose"],
+                    "resident_name": "Parent Host",
+                    "flat_number": "Gate",
+                })
 
     return sample_list[:6]
 

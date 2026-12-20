@@ -474,7 +474,7 @@ const API = axios.create({
     }
     // Carry over Supabase-mode user identity to local FastAPI (/api/anpr/*)
     const user = getStoredUser();
-    const token = localStorage.getItem("vvas_token") || "vvas-supabase-session";
+    const token = localStorage.getItem("token") || localStorage.getItem("vvas_token") || "vvas-supabase-session";
     config.headers = config.headers || {};
     config.headers["Authorization"] = `Bearer ${token}`;
     if (user?.id) {
