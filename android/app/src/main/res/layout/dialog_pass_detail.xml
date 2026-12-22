@@ -39,25 +39,27 @@
                 android:background="@drawable/bg_chip_inactive"
                 android:clickable="true"
                 android:focusable="true"
+                android:drawablePadding="4dp"
                 android:gravity="center"
                 android:paddingHorizontal="10dp"
-                android:text="📋 Token"
+                android:text="Token"
                 android:textColor="#334155"
                 android:textSize="11sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                app:drawableStartCompat="@drawable/ic_content_copy"
+                app:drawableTint="#334155" />
 
-            <TextView
+            <ImageView
                 android:id="@+id/btnTopClose"
                 android:layout_width="30dp"
                 android:layout_height="30dp"
                 android:background="@drawable/bg_chip_inactive"
                 android:clickable="true"
+                android:contentDescription="Close"
                 android:focusable="true"
-                android:gravity="center"
-                android:text="✕"
-                android:textColor="#334155"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:padding="6dp"
+                android:src="@drawable/ic_close"
+                app:tint="#334155" />
         </LinearLayout>
 
         <View
@@ -407,12 +409,15 @@
                     android:background="@drawable/bg_tab_active"
                     android:clickable="true"
                     android:focusable="true"
+                    android:drawablePadding="6dp"
                     android:gravity="center"
-                    android:text="🚗 Mark Vehicle as Exited"
+                    android:text="Mark Vehicle as Exited"
                     android:textColor="#FFFFFF"
                     android:textSize="13sp"
                     android:textStyle="bold"
-                    android:visibility="gone" />
+                    android:visibility="gone"
+                    app:drawableStartCompat="@drawable/ic_car_brand"
+                    app:drawableTint="#FFFFFF" />
 
                 <!-- Clean High-Contrast Close Button -->
                 <TextView

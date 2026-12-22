@@ -263,7 +263,7 @@ class LiveCameraStreamFragment : Fragment() {
             checkCameraPermission()
         }
         isStreamingActive = true
-        binding.btnToggleStream.text = "⏸ Pause"
+        binding.btnToggleStream.text = "Pause"
         binding.btnToggleStream.setBackgroundColor(Color.parseColor("#D97706"))
         setUiState(StreamState.STREAMING, "Streaming live frames (~8 FPS) to Web ANPR Terminal")
         notifyServerState("streaming")
@@ -271,7 +271,7 @@ class LiveCameraStreamFragment : Fragment() {
 
     private fun pauseLiveStream() {
         isStreamingActive = false
-        binding.btnToggleStream.text = "▶ Resume"
+        binding.btnToggleStream.text = "Resume"
         binding.btnToggleStream.setBackgroundColor(
             ContextCompat.getColor(requireContext(), R.color.primary_crimson)
         )
@@ -281,7 +281,7 @@ class LiveCameraStreamFragment : Fragment() {
 
     private fun stopAndDisconnect() {
         isStreamingActive = false
-        binding.btnToggleStream.text = "▶ Start Live"
+        binding.btnToggleStream.text = "Start Live"
         binding.btnToggleStream.setBackgroundColor(
             ContextCompat.getColor(requireContext(), R.color.primary_crimson)
         )
@@ -394,9 +394,9 @@ class LiveCameraStreamFragment : Fragment() {
                 framesSentCount++
                 val latency = res.processingTimeMs.toInt()
                 binding.tvFrameStats.text = if (isStreamingActive) {
-                    "🔴 LIVE • Frame #$framesSentCount"
+                    "LIVE • Frame #$framesSentCount"
                 } else {
-                    "📸 Snap #$framesSentCount (${latency}ms)"
+                    "Snap #$framesSentCount (${latency}ms)"
                 }
 
                 if (isStreamingActive) {
@@ -410,7 +410,7 @@ class LiveCameraStreamFragment : Fragment() {
                     val conf = (res.confidence * 100).toInt()
                     binding.tvDetectedPlateOverlay.text = "${res.detectedPlate} • $conf%"
                     binding.tvDetectedPlateSub.text = if (res.passFound) {
-                        "✓ Pass #VP-%05d (%s)".format(res.passId ?: 0, res.visitorName ?: "Visitor")
+                        "Pass #VP-%05d (%s)".format(res.passId ?: 0, res.visitorName ?: "Visitor")
                     } else {
                         "Valid plate sent to Web ANPR Terminal"
                     }

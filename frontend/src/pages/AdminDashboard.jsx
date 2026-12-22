@@ -22,6 +22,7 @@ import {
   FilterIcon,
   CalendarIcon,
   ClockIcon,
+  AlertTriangleIcon,
 } from "../components/Icons";
 
 const KeyIcon = ({ size = 20, className = "" }) => (
@@ -535,8 +536,8 @@ export default function AdminDashboard() {
                   cursor: "pointer"
                 }}
               >
-                <option value="id_asc">ID: Ascending (1 ➔ N)</option>
-                <option value="id_desc">ID: Descending (N ➔ 1)</option>
+                <option value="id_asc">ID: Ascending (1 to N)</option>
+                <option value="id_desc">ID: Descending (N to 1)</option>
                 <option value="name_asc">Name: A to Z</option>
                 <option value="name_desc">Name: Z to A</option>
                 <option value="date_desc">Created/Time: Newest First</option>
@@ -966,7 +967,9 @@ export default function AdminDashboard() {
 
             {newApiKey && (
               <div className="alert alert-warning" style={{ marginTop: "15px", display: "flex", flexDirection: "column", gap: "10px" }}>
-                <strong>⚠️ IMPORTANT: Copy your new API key now!</strong>
+                <strong style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                  <AlertTriangleIcon size={16} /> IMPORTANT: Copy your new API key now!
+                </strong>
                 <p>For your security, this key will never be shown again.</p>
                 <code style={{ background: "#fff", padding: "10px", borderRadius: "var(--radius)", fontSize: "1.1rem", border: "1px solid var(--border)", userSelect: "all" }}>
                   {newApiKey}

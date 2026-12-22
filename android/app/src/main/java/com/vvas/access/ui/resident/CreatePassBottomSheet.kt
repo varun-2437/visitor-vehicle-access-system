@@ -145,9 +145,9 @@ class CreatePassBottomSheet(
 
     private fun setupAnprButton() {
         binding.btnSnapPlateAnpr.setOnClickListener {
-            val options = arrayOf("📷 Take Photo with Camera", "🖼️ Choose Photo from Gallery")
+            val options = arrayOf("Take Photo with Camera", "Choose Photo from Gallery")
             AlertDialog.Builder(requireContext())
-                .setTitle("Vehicle Plate Photo for AI Recognition")
+                .setTitle("Vehicle Plate Photo for ANPR Recognition")
                 .setItems(options) { _, which ->
                     when (which) {
                         0 -> checkCameraAndLaunch()
@@ -231,7 +231,7 @@ class CreatePassBottomSheet(
 
                     val confPercent = (anprResponse.confidence * 100).toInt()
                     binding.tvAnprSuccessBadge.text =
-                        "✓ Fast-ALPR Detected: $cleanPlate ($confPercent% Confidence)"
+                        "ANPR Detected: $cleanPlate ($confPercent% Confidence)"
                     binding.tvAnprSuccessBadge.visibility = View.VISIBLE
                     Toast.makeText(requireContext(), "Plate $cleanPlate detected!", Toast.LENGTH_SHORT).show()
                 } else {

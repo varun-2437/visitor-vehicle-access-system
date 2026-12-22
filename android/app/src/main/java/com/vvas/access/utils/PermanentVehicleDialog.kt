@@ -118,20 +118,32 @@ object PermanentVehicleDialog {
         }
 
         val etPlate = styledField("Vehicle Number Plate * (e.g. TN37CR4019)", caps = true)
-        val etUnit = styledField(if (isFaculty) "Department / Cabin" else "Student Name / Roll No")
+        val etUnit = styledField(if (isFaculty) "Department / Cabin" else "Student Name / Roll No * (Mapped)")
         etUnit.setText(user.flatNumber ?: "")
+        val etLicense = styledField("Driver's License Number * (e.g. TN3720190012345)", caps = true)
+        val etRcBook = styledField("RC Book Number * (e.g. RC-TN37CR4019)", caps = true)
         val etRfid = styledField("RFID Tag UID (optional fallback)", caps = true)
 
         val lblValidity = TextView(context).apply {
             text = "Validity Period *"
             textSize = 12f
-            setTextColor(Color.parseColor("#475569"))
+            setTextColor(Color.parseColor("#334155"))
             setPadding(0, 0, 0, (4 * dp).toInt())
         }
         val validityLabels = listOf("6 Months", "1 Year", "2 Years", "3 Years", "4 Years (Max)")
         val validityMonths = listOf(6, 12, 24, 36, 48)
         val spValidity = Spinner(context).apply {
-            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, validityLabels)
+            val spinnerAdapter = object : ArrayAdapter<String>(context, android.R.layout.simple_spinner_item, validityLabels) {
+                override fun getView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup): android.view.View {
+                    val v = super.getView(position, convertView, parent) as TextView
+                    v.setTextColor(Color.parseColor("#0F172A"))
+                    v.textSize = 14f
+                    v.setPadding((14 * dp).toInt(), 0, (14 * dp).toInt(), 0)
+                    return v
+                }
+            }
+            spinnerAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            adapter = spinnerAdapter
             setSelection(1)
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#F8FAFC"))
@@ -144,13 +156,23 @@ object PermanentVehicleDialog {
             ).apply { bottomMargin = gap }
         }
 
+        val lblDocNote = TextView(context).apply {
+            text = "Required for guard verification: Number plate photo, Driver's License, and RC Book."
+            textSize = 11f
+            setTextColor(Color.parseColor("#64748B"))
+            setPadding(0, 0, 0, gap)
+        }
+
         root.addView(etPlate)
         root.addView(etUnit)
+        root.addView(etLicense)
+        root.addView(etRcBook)
         root.addView(lblValidity)
         root.addView(spValidity)
         if (isFaculty) {
             root.addView(etRfid)
         }
+        root.addView(lblDocNote)
 
         val dialog = MaterialAlertDialogBuilder(context, com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog)
             .setTitle(if (isFaculty) "Faculty Permanent Vehicle" else "Permanent Vehicle Registration")
@@ -172,8 +194,18 @@ object PermanentVehicleDialog {
                         Toast.makeText(context, "Enter a valid vehicle plate number.", Toast.LENGTH_SHORT).show()
                         return@setOnClickListener
                     }
-                    val months = validityMonths[spValidity.selectedItemPosition]
                     val unit = etUnit.text.toString().trim().ifEmpty { null }
+                    if (!isFaculty && unit == null) {
+                        Toast.makeText(context, "Student Name / Roll No is required for Parent mapping.", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                    val license = etLicense.text.toString().trim().uppercase().ifEmpty { null }
+                    val rcBook = etRcBook.text.toString().trim().uppercase().ifEmpty { null }
+                    if (license == null || rcBook == null) {
+                        Toast.makeText(context, "Driver's License & RC Book numbers are required.", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                    val months = validityMonths[spValidity.selectedItemPosition]
                     val rfid = if (isFaculty) etRfid.text.toString().trim().uppercase().ifEmpty { null } else null
 
                     scope.launch {

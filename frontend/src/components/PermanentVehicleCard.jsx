@@ -23,6 +23,9 @@ export default function PermanentVehicleCard({ ownerRole = "parent", user }) {
     student_or_dept: user?.flat_number || "",
     validity_months: 12,
     rfid_tag_uid: "",
+    driver_license_number: "",
+    rc_book_number: "",
+    plate_image_url: "",
   });
 
   const fetchMine = async () => {
@@ -37,6 +40,9 @@ export default function PermanentVehicleCard({ ownerRole = "parent", user }) {
           student_or_dept: data.student_or_dept || user?.flat_number || "",
           validity_months: data.validity_months || 12,
           rfid_tag_uid: data.rfid_tag_uid || "",
+          driver_license_number: data.driver_license_number || "",
+          rc_book_number: data.rc_book_number || "",
+          plate_image_url: data.plate_image_url || "",
         });
         setEditing(false);
       } else {
@@ -63,6 +69,22 @@ export default function PermanentVehicleCard({ ownerRole = "parent", user }) {
       setError("Please enter a valid vehicle registration number.");
       return;
     }
+    if (!isFaculty && !form.student_or_dept.trim()) {
+      setError("Please enter the Student Name / Roll No to map this vehicle to student data.");
+      return;
+    }
+    if (!form.driver_license_number.trim()) {
+      setError("Driver's License Number is required for verification.");
+      return;
+    }
+    if (!form.rc_book_number.trim()) {
+      setError("RC Book Number is required for verification.");
+      return;
+    }
+    if (!form.plate_image_url.trim()) {
+      setError("Please upload a clear photo of the vehicle number plate.");
+      return;
+    }
     setSaving(true);
     try {
       const res = await API.post("/api/permanent-vehicles", {
@@ -71,6 +93,9 @@ export default function PermanentVehicleCard({ ownerRole = "parent", user }) {
         validity_months: Number(form.validity_months),
         student_or_dept: form.student_or_dept.trim() || null,
         rfid_tag_uid: isFaculty ? form.rfid_tag_uid.trim().toUpperCase() || null : null,
+        driver_license_number: form.driver_license_number.trim().toUpperCase(),
+        rc_book_number: form.rc_book_number.trim().toUpperCase(),
+        plate_image_url: form.plate_image_url,
       });
       setRecord(res.data);
       setEditing(false);
@@ -205,13 +230,52 @@ export default function PermanentVehicleCard({ ownerRole = "parent", user }) {
             />
           </div>
           <div className="form-group" style={{ marginBottom: 0 }}>
-            <label>{isFaculty ? "Department / Cabin" : "Student Name / Roll No"}</label>
+            <label>{isFaculty ? "Department / Cabin" : "Student Name / Roll No * (Mapped)"}</label>
             <input
               type="text"
               value={form.student_or_dept}
               onChange={(e) => setForm({ ...form, student_or_dept: e.target.value })}
               placeholder={isFaculty ? "e.g. CCE / Cabin 204" : "e.g. CB.SC.U4CSE23001"}
+              required={!isFaculty}
             />
+          </div>
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label>Driver's License Number *</label>
+            <input
+              type="text"
+              value={form.driver_license_number}
+              onChange={(e) => setForm({ ...form, driver_license_number: e.target.value.toUpperCase() })}
+              placeholder="e.g. TN3720190012345"
+              required
+            />
+          </div>
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label>RC Book Number *</label>
+            <input
+              type="text"
+              value={form.rc_book_number}
+              onChange={(e) => setForm({ ...form, rc_book_number: e.target.value.toUpperCase() })}
+              placeholder="e.g. RC-TN37CR4019"
+              required
+            />
+          </div>
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label>Number Plate Photo *</label>
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => setForm((prev) => ({ ...prev, plate_image_url: String(reader.result || "") }));
+                reader.readAsDataURL(file);
+              }}
+            />
+            {form.plate_image_url && (
+              <small style={{ color: "var(--success)", fontSize: "0.75rem" }}>Plate photo attached</small>
+            )}
           </div>
           <div className="form-group" style={{ marginBottom: 0 }}>
             <label>Validity Period *</label>

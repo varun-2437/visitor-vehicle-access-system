@@ -31,10 +31,14 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="📡 Live ANPR Camera Feed"
+                    android:drawablePadding="6dp"
+                    android:gravity="center_vertical"
+                    android:text="Live ANPR Camera Feed"
                     android:textColor="@color/text_primary"
                     android:textSize="16sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    app:drawableStartCompat="@drawable/ic_radio"
+                    app:drawableTint="@color/primary_crimson" />
 
                 <!-- Small Status Indicator Pill -->
                 <LinearLayout
@@ -127,12 +131,16 @@
                     android:background="#B30F172A"
                     android:clickable="true"
                     android:focusable="true"
+                    android:drawablePadding="4dp"
+                    android:gravity="center_vertical"
                     android:paddingHorizontal="10dp"
                     android:paddingVertical="5dp"
-                    android:text="🔄 Flip"
+                    android:text="Flip"
                     android:textColor="#FFFFFF"
                     android:textSize="11sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    app:drawableStartCompat="@drawable/ic_cameraswitch"
+                    app:drawableTint="#FFFFFF" />
             </LinearLayout>
 
             <!-- Live Detected Plate Overlay Banner (Bottom of Viewfinder) -->
@@ -188,7 +196,7 @@
             android:insetBottom="0dp"
             android:maxLines="1"
             android:paddingHorizontal="8dp"
-            android:text="▶ Start Live"
+            android:text="Start Live"
             android:textColor="@color/white"
             android:textSize="12sp"
             android:textStyle="bold"
@@ -205,11 +213,16 @@
             android:insetBottom="0dp"
             android:maxLines="1"
             android:paddingHorizontal="8dp"
-            android:text="📸 Snap"
+            android:text="Snap"
             android:textColor="@color/text_primary"
             android:textSize="12sp"
             android:textStyle="bold"
-            app:cornerRadius="10dp" />
+            app:cornerRadius="10dp"
+            app:icon="@drawable/ic_camera_black_24dp"
+            app:iconGravity="textStart"
+            app:iconPadding="4dp"
+            app:iconSize="16dp"
+            app:iconTint="@color/text_primary" />
 
         <Button
             android:id="@+id/btnStopStream"

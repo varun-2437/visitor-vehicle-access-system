@@ -13,49 +13,70 @@ export default function Navbar() {
   const user = JSON.parse(localStorage.getItem("user") || "null");
   const [dbActive, setDbActive] = useState(null);
   const [backendActive, setBackendActive] = useState(null);
+  const [anprActive, setAnprActive] = useState(null);
+  const [picoActive, setPicoActive] = useState(null);
+  const [statusOpen, setStatusOpen] = useState(false);
+  const [checkingAll, setCheckingAll] = useState(false);
   const isVercel = typeof window !== "undefined" && window.location.hostname.includes("vercel.app");
   const [showPwdModal, setShowPwdModal] = useState(false);
   const [pwdForm, setPwdForm] = useState({ current: "", next: "", confirm: "" });
   const [pwdStatus, setPwdStatus] = useState({ type: "", text: "" });
   const [pwdSaving, setPwdSaving] = useState(false);
 
+  const checkAllServices = async () => {
+    setCheckingAll(true);
+    const base = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
+
+    const dbPromise = fetch(`${SUPABASE_URL}/rest/v1/rpc/vvas_api_get_stats`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    })
+      .then((res) => setDbActive(res.ok))
+      .catch(() => setDbActive(false));
+
+    const backendPromise = fetch(`${base}/api/anpr/network-info`)
+      .then(async (res) => {
+        setBackendActive(res.ok);
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          if (data.plate_reader_configured) {
+            setAnprActive(true);
+          } else {
+            // Check local plate-reader fallback if running on Mac/LAN
+            fetch("http://127.0.0.1:7860/", { method: "GET" })
+              .then((r) => setAnprActive(r.ok))
+              .catch(() => setAnprActive(false));
+          }
+        } else {
+          setAnprActive(false);
+        }
+      })
+      .catch(() => {
+        setBackendActive(false);
+        setAnprActive(false);
+      });
+
+    const picoPromise = fetch(`${base}/api/anpr/ultrasonic-status`)
+      .then(async (res) => {
+        if (!res.ok) return setPicoActive(false);
+        const data = await res.json().catch(() => ({}));
+        setPicoActive(data.seconds_ago !== null && data.seconds_ago !== undefined && data.seconds_ago <= 30);
+      })
+      .catch(() => setPicoActive(false));
+
+    await Promise.allSettled([dbPromise, backendPromise, picoPromise]);
+    setCheckingAll(false);
+  };
+
   useEffect(() => {
-    let active = true;
-    const checkDb = async () => {
-      try {
-        const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/vvas_api_get_stats`, {
-          method: "POST",
-          headers: {
-            apikey: SUPABASE_ANON_KEY,
-            Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-            "Content-Type": "application/json",
-          },
-          body: "{}",
-        });
-        if (active) setDbActive(res.ok);
-      } catch {
-        if (active) setDbActive(false);
-      }
-    };
-    const checkBackend = async () => {
-      try {
-        const base = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
-        const res = await fetch(`${base}/api/anpr/network-info`);
-        if (active) setBackendActive(res.ok);
-      } catch {
-        if (active) setBackendActive(false);
-      }
-    };
-    checkDb();
-    checkBackend();
-    const t = setInterval(() => {
-      checkDb();
-      checkBackend();
-    }, 15000);
-    return () => {
-      active = false;
-      clearInterval(t);
-    };
+    checkAllServices();
+    const t = setInterval(checkAllServices, 20000);
+    return () => clearInterval(t);
   }, []);
 
   const handleLogout = () => {
@@ -113,53 +134,105 @@ export default function Navbar() {
         </div>
       </div>
 
-      <div className="navbar-center" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+      <div className="navbar-center" style={{ display: "flex", alignItems: "center", gap: "10px", position: "relative" }}>
         <LiveClock />
-        <span
-          style={{
-            fontSize: "0.75rem",
-            fontWeight: 700,
-            padding: "4px 10px",
-            borderRadius: "999px",
-            background: dbActive === true ? "rgba(16,185,129,0.12)" : dbActive === false ? "rgba(239,68,68,0.12)" : "rgba(245,158,11,0.12)",
-            color: dbActive === true ? "#059669" : dbActive === false ? "#dc2626" : "#d97706",
-            border: `1px solid ${dbActive === true ? "rgba(16,185,129,0.3)" : dbActive === false ? "rgba(239,68,68,0.3)" : "rgba(245,158,11,0.3)"}`,
-          }}
-        >
-          {dbActive === true ? "● Supabase: Active" : dbActive === false ? "● Supabase: Offline" : "● Checking DB..."}
-        </span>
-        <span
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "5px",
-            padding: "3px 9px",
-            borderRadius: "999px",
-            fontSize: "11px",
-            fontWeight: 700,
-            background: isVercel ? "rgba(16,185,129,0.12)" : "rgba(100,116,139,0.12)",
-            color: isVercel ? "#059669" : "#64748b",
-            border: `1px solid ${isVercel ? "rgba(16,185,129,0.3)" : "rgba(100,116,139,0.3)"}`,
-          }}
-        >
-          {isVercel ? "● Vercel: Active" : "● Vercel: Local"}
-        </span>
-        <span
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "5px",
-            padding: "3px 9px",
-            borderRadius: "999px",
-            fontSize: "11px",
-            fontWeight: 700,
-            background: backendActive === true ? "rgba(16,185,129,0.12)" : backendActive === false ? "rgba(239,68,68,0.12)" : "rgba(245,158,11,0.12)",
-            color: backendActive === true ? "#059669" : backendActive === false ? "#dc2626" : "#d97706",
-            border: `1px solid ${backendActive === true ? "rgba(16,185,129,0.3)" : backendActive === false ? "rgba(239,68,68,0.3)" : "rgba(245,158,11,0.3)"}`,
-          }}
-        >
-          {backendActive === true ? "● Backend: Active" : backendActive === false ? "● Backend: Offline" : "● Checking API..."}
-        </span>
+        {(() => {
+          const services = [
+            { name: "Supabase DB", state: dbActive, activeText: "Active", offlineText: "Offline" },
+            { name: "Vercel Frontend", state: isVercel ? true : null, activeText: "Active", offlineText: "Local" },
+            { name: "Railway Backend", state: backendActive, activeText: "Active", offlineText: "Sleeping / Offline" },
+            { name: "ANPR Model (YOLO11l + TrOCR)", state: anprActive, activeText: "Ready", offlineText: "Offline / Local Only" },
+            { name: "Pico Hardware Bridge", state: picoActive, activeText: "Connected", offlineText: "Idle / Disconnected" },
+          ];
+          const onlineCount = services.filter((s) => s.state === true).length;
+          const totalCount = services.length;
+          const allGood = onlineCount === totalCount;
+          const pillBg = allGood ? "rgba(16,185,129,0.12)" : onlineCount >= 2 ? "rgba(245,158,11,0.12)" : "rgba(239,68,68,0.12)";
+          const pillColor = allGood ? "#059669" : onlineCount >= 2 ? "#d97706" : "#dc2626";
+          const pillBorder = allGood ? "rgba(16,185,129,0.3)" : onlineCount >= 2 ? "rgba(245,158,11,0.3)" : "rgba(239,68,68,0.3)";
+
+          return (
+            <div style={{ position: "relative" }}>
+              <button
+                type="button"
+                onClick={() => setStatusOpen((v) => !v)}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  padding: "4px 11px",
+                  borderRadius: "999px",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  background: pillBg,
+                  color: pillColor,
+                  border: `1px solid ${pillBorder}`,
+                }}
+              >
+                <span>● {onlineCount}/{totalCount} Online</span>
+                <span style={{ fontSize: "10px" }}>{statusOpen ? "▲" : "▾"}</span>
+              </button>
+
+              {statusOpen && (
+                <div
+                  style={{
+                    position: "absolute",
+                    top: "calc(100% + 8px)",
+                    right: 0,
+                    minWidth: "270px",
+                    background: "var(--bg-card, #ffffff)",
+                    border: "1px solid var(--border, #e2e8f0)",
+                    borderRadius: "12px",
+                    boxShadow: "0 12px 28px rgba(15, 23, 42, 0.14)",
+                    padding: "12px",
+                    zIndex: 1000,
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                    <strong style={{ fontSize: "12px", color: "var(--text-primary, #0f172a)" }}>
+                      System Health ({onlineCount}/{totalCount})
+                    </strong>
+                    <button
+                      type="button"
+                      onClick={checkAllServices}
+                      disabled={checkingAll}
+                      className="btn btn-outline btn-sm"
+                      style={{ fontSize: "11px", padding: "3px 8px" }}
+                    >
+                      {checkingAll ? "Waking..." : "↻ Refresh / Wake"}
+                    </button>
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                    {services.map((s) => {
+                      const dotColor = s.state === true ? "#10b981" : s.state === null ? "#64748b" : "#ef4444";
+                      const label = s.state === true ? s.activeText : s.state === null ? (s.name === "Vercel Frontend" ? "Local" : "Checking...") : s.offlineText;
+                      return (
+                        <div
+                          key={s.name}
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            fontSize: "12px",
+                            padding: "5px 8px",
+                            borderRadius: "8px",
+                            background: "var(--bg-muted, rgba(148,163,184,0.08))",
+                          }}
+                        >
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontWeight: 600 }}>
+                            <span style={{ color: dotColor }}>●</span> {s.name}
+                          </span>
+                          <span style={{ fontSize: "11px", fontWeight: 700, color: dotColor }}>{label}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       <div className="navbar-info">

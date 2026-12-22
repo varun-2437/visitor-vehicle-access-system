@@ -148,7 +148,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- ANPR AI Camera Scan Button -->
+        <!-- ANPR Camera Scan Button -->
         <Button
             android:id="@+id/btnSnapPlateAnpr"
             style="@style/Widget.Material3.Button.TonalButton"
@@ -157,11 +157,16 @@
             android:layout_marginTop="4dp"
             android:layout_marginBottom="8dp"
             android:backgroundTint="@color/primary_crimson_subtle"
-            android:text="📸 Scan / Upload Photo for AI Plate Reading"
+            android:text="Scan / Upload Photo for ANPR Plate Reading"
             android:textColor="@color/primary_crimson"
             android:textSize="12sp"
             android:textStyle="bold"
-            app:cornerRadius="8dp" />
+            app:cornerRadius="8dp"
+            app:icon="@drawable/ic_camera_black_24dp"
+            app:iconGravity="textStart"
+            app:iconPadding="6dp"
+            app:iconSize="16dp"
+            app:iconTint="@color/primary_crimson" />
 
         <!-- ANPR Loading Feedback -->
         <LinearLayout
@@ -184,7 +189,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:text="Fast-ALPR AI Model extracting plate from photo..."
+                android:text="ANPR Model extracting plate from photo..."
                 android:textColor="#92400E"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -197,12 +202,16 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
             android:background="#DCFCE7"
+            android:drawablePadding="6dp"
+            android:gravity="center_vertical"
             android:padding="8dp"
-            android:text="✓ Fast-ALPR Detected: DL2CAY3180 (96% Confidence)"
+            android:text="ANPR Detected: DL2CAY3180 (96% Confidence)"
             android:textColor="#166534"
             android:textSize="11sp"
             android:textStyle="bold"
-            android:visibility="gone" />
+            android:visibility="gone"
+            app:drawableStartCompat="@drawable/ic_check_circle"
+            app:drawableTint="#166534" />
 
         <EditText
             android:id="@+id/etVehicleNumber"

@@ -18,7 +18,7 @@
     <string name="visitor_name">Visitor Name</string>
     <string name="vehicle_number">Vehicle Plate Number</string>
     <string name="purpose_of_visit">Purpose of Visit</string>
-    <string name="snap_plate_photo">📸 Snap / Upload Plate for ANPR</string>
+    <string name="snap_plate_photo">Snap / Upload Plate for ANPR</string>
     <string name="generate_pass_btn">Create &amp; Pre-Register Pass</string>
 
     <!-- Guard Screen -->

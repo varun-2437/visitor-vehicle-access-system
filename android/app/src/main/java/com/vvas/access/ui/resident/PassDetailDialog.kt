@@ -116,7 +116,8 @@ class PassDetailDialog(
             if (token.isNotBlank()) {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("VVAS Pass Token", token))
-                binding.btnCopyToken.text = "✓ Copied"
+                binding.btnCopyToken.text = "Copied"
+                binding.btnCopyToken.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_check_circle, 0, 0, 0)
                 Toast.makeText(context, "Pass token copied", Toast.LENGTH_SHORT).show()
             }
         }
@@ -139,12 +140,12 @@ class PassDetailDialog(
                 } else {
                     Toast.makeText(context, res.message.ifBlank { "Could not mark exit" }, Toast.LENGTH_LONG).show()
                     binding.btnMarkExitDialog.isEnabled = true
-                    binding.btnMarkExitDialog.text = "🚗 Mark Vehicle as Exited"
+                    binding.btnMarkExitDialog.text = "Mark Vehicle as Exited"
                 }
             } catch (e: Exception) {
                 Toast.makeText(context, "Error: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
                 binding.btnMarkExitDialog.isEnabled = true
-                binding.btnMarkExitDialog.text = "🚗 Mark Vehicle as Exited"
+                binding.btnMarkExitDialog.text = "Mark Vehicle as Exited"
             }
         }
     }

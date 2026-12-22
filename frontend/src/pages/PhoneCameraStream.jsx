@@ -1,5 +1,16 @@
 import React, { useState, useRef, useEffect } from "react";
 import API from "../api";
+import {
+  CameraIcon,
+  VideoIcon,
+  CarIcon,
+  CheckIcon,
+  InfoIcon,
+  ImageIcon,
+  FlashlightIcon,
+  RefreshIcon,
+  ArrowRightIcon,
+} from "../components/Icons";
 
 export default function PhoneCameraStream() {
   const [isSecure, setIsSecure] = useState(false);
@@ -80,7 +91,7 @@ export default function PhoneCameraStream() {
     setCapturedPhotoUrl(localUrl);
     setTransmitting(true);
     setModelResult(null);
-    setStatusMessage("⚡ Transmitting snapshot & running Fast-ALPR AI model...");
+    setStatusMessage("Transmitting snapshot & running ANPR model...");
     setStatusType("info");
 
     const formData = new FormData();
@@ -277,14 +288,14 @@ export default function PhoneCameraStream() {
               boxShadow: "0 2px 10px rgba(225, 29, 72, 0.4)",
             }}
           >
-            🚗
+            <CarIcon size={20} style={{ color: "#ffffff" }} />
           </div>
           <div>
             <h1 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 700, letterSpacing: "-0.2px" }}>
               VVAS Gate Camera
             </h1>
             <div style={{ fontSize: "0.72rem", color: "#94a3b8" }}>
-              Mobile ANPR AI Scanner Client
+              Mobile ANPR Scanner Client
             </div>
           </div>
         </div>
@@ -399,7 +410,7 @@ export default function PhoneCameraStream() {
             transition: "all 0.2s",
           }}
         >
-          <span>📸</span> Camera Shutter (HD)
+          <CameraIcon size={15} /> Camera Shutter (HD)
         </button>
 
         <button
@@ -425,7 +436,7 @@ export default function PhoneCameraStream() {
             transition: "all 0.2s",
           }}
         >
-          <span>📹</span> Live Stream
+          <VideoIcon size={15} /> Live Stream
         </button>
       </div>
 
@@ -533,7 +544,7 @@ export default function PhoneCameraStream() {
                       }}
                     />
                     <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#ffffff" }}>
-                      AI Model Processing...
+                      ANPR Model Processing...
                     </div>
                   </div>
                 )}
@@ -554,7 +565,7 @@ export default function PhoneCameraStream() {
                     fontSize: "2.2rem",
                   }}
                 >
-                  📸
+                  <CameraIcon size={30} style={{ color: "#ffffff" }} />
                 </div>
                 <h3 style={{ margin: "0 0 6px 0", fontSize: "1.1rem", fontWeight: 700 }}>
                   Ready to Scan License Plate
@@ -574,7 +585,9 @@ export default function PhoneCameraStream() {
                     fontWeight: 700,
                   }}
                 >
-                  ✓ Works instantly on all Android & iOS devices
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                    <CheckIcon size={14} /> Works instantly on all Android & iOS devices
+                  </span>
                 </div>
               </div>
             )}
@@ -668,7 +681,7 @@ export default function PhoneCameraStream() {
               >
                 <span>Conf: <strong style={{ color: "#4ade80" }}>{Math.round((modelResult.confidence || 0.95) * 100)}%</strong></span>
                 <span>Latency: <strong style={{ color: "#ffffff" }}>{modelResult.processing_time_ms || 120} ms</strong></span>
-                <span>AI: <strong style={{ color: "#60a5fa" }}>Fast-ALPR</strong></span>
+                <span>ANPR: <strong style={{ color: "#60a5fa" }}>YOLO11l + TrOCR</strong></span>
               </div>
 
               {/* Visitor Pass Status */}
@@ -682,8 +695,8 @@ export default function PhoneCameraStream() {
                     fontSize: "0.82rem",
                   }}
                 >
-                  <div style={{ color: "#4ade80", fontWeight: 700, marginBottom: "4px" }}>
-                    ✓ Valid Visitor Pass Found (#{modelResult.pass_id || "VP"})
+                  <div style={{ color: "#4ade80", fontWeight: 700, marginBottom: "4px", display: "flex", alignItems: "center", gap: "6px" }}>
+                    <CheckIcon size={14} /> Valid Visitor Pass Found (#{modelResult.pass_id || "VP"})
                   </div>
                   <div style={{ color: "#e2e8f0" }}>
                     Visitor: <strong>{modelResult.visitor_name || "Guest"}</strong> | Flat: <strong>{modelResult.flat_number || "Campus"}</strong>
@@ -704,8 +717,8 @@ export default function PhoneCameraStream() {
                     fontSize: "0.82rem",
                   }}
                 >
-                  <div style={{ color: "#fbbf24", fontWeight: 700, marginBottom: "2px" }}>
-                    ℹ️ Unregistered Vehicle Plate
+                  <div style={{ color: "#fbbf24", fontWeight: 700, marginBottom: "2px", display: "flex", alignItems: "center", gap: "6px" }}>
+                    <InfoIcon size={14} /> Unregistered Vehicle Plate
                   </div>
                   <div style={{ color: "#cbd5e1", fontSize: "0.78rem" }}>
                     Plate sent to Laptop Gate Terminal for Walk-in registration.
@@ -722,7 +735,9 @@ export default function PhoneCameraStream() {
                   fontWeight: 600,
                 }}
               >
-                ✓ Transmitted to Laptop Gate Dashboard in Real-Time
+                <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                  <CheckIcon size={13} /> Transmitted to Laptop Gate Dashboard in Real-Time
+                </span>
               </div>
             </div>
           )}
@@ -754,9 +769,9 @@ export default function PhoneCameraStream() {
                 cursor: transmitting ? "not-allowed" : "pointer",
               }}
             >
-              <span style={{ fontSize: "1.3rem" }}>📸</span>
+              <CameraIcon size={20} />
               {transmitting
-                ? "Analyzing with AI..."
+                ? "Analyzing plate..."
                 : capturedPhotoUrl
                 ? "Snap Another Vehicle Plate"
                 : "Open Camera & Take Photo"}
@@ -783,7 +798,7 @@ export default function PhoneCameraStream() {
                 gap: "8px",
               }}
             >
-              <span>🖼️</span> Choose Photo from Gallery / Files
+              <ImageIcon size={16} /> Choose Photo from Gallery / Files
             </button>
 
             {lastTransmittedTime && (
@@ -830,7 +845,9 @@ export default function PhoneCameraStream() {
 
             {!cameraActive && (
               <div style={{ textAlign: "center", padding: "20px", color: "#94a3b8" }}>
-                <div style={{ fontSize: "2rem", marginBottom: "8px" }}>📹</div>
+                <div style={{ marginBottom: "8px", display: "flex", justifyContent: "center" }}>
+                  <VideoIcon size={32} />
+                </div>
                 <div style={{ fontSize: "0.95rem", fontWeight: 700, color: "#ffffff" }}>
                   Live Viewfinder Idle
                 </div>
@@ -897,12 +914,14 @@ export default function PhoneCameraStream() {
                       border: "none",
                       background: torchOn ? "#eab308" : "rgba(0,0,0,0.65)",
                       color: torchOn ? "#000" : "#fff",
-                      fontSize: "1.2rem",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
                       cursor: "pointer",
                     }}
                     title="Toggle Torch"
                   >
-                    🔦
+                    <FlashlightIcon size={18} />
                   </button>
                 )}
 
@@ -916,12 +935,14 @@ export default function PhoneCameraStream() {
                     border: "none",
                     background: "rgba(0,0,0,0.65)",
                     color: "#fff",
-                    fontSize: "1.2rem",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
                     cursor: "pointer",
                   }}
                   title="Switch Camera"
                 >
-                  🔄
+                  <RefreshIcon size={18} />
                 </button>
               </div>
             )}
@@ -941,12 +962,13 @@ export default function PhoneCameraStream() {
                 color: "#bfdbfe",
               }}
             >
-              <strong style={{ display: "block", color: "#60a5fa", marginBottom: "4px" }}>
-                ℹ️ Note on Mobile Browser Live Streaming:
+              <strong style={{ display: "flex", alignItems: "center", gap: "6px", color: "#60a5fa", marginBottom: "4px" }}>
+                <InfoIcon size={14} /> Note on Mobile Browser Live Streaming:
               </strong>
               Chrome & Safari restrict continuous live video streams over unencrypted HTTP (Wi-Fi LAN IP).
-              <div style={{ marginTop: "6px" }}>
-                👉 <strong>Recommended:</strong> Switch to the <strong>"Camera Shutter (HD)"</strong> tab above. It uses your phone's native camera sensor with full resolution and autofocus without restrictions.
+              <div style={{ marginTop: "6px", display: "flex", alignItems: "flex-start", gap: "5px" }}>
+                <ArrowRightIcon size={13} style={{ marginTop: "3px" }} />
+                <span><strong>Recommended:</strong> Switch to the <strong>"Camera Shutter (HD)"</strong> tab above. It uses your phone's native camera sensor with full resolution and autofocus without restrictions.</span>
               </div>
             </div>
           )}
@@ -977,7 +999,7 @@ export default function PhoneCameraStream() {
                   cursor: "pointer",
                 }}
               >
-                <span>📸</span>
+                <CameraIcon size={18} />
                 {transmitting ? "Sending..." : "Snap & Transmit Live Frame"}
               </button>
             ) : (

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import API from "../api";
-import { CarIcon, VehicleEntryIcon, QrTicketIcon } from "./Icons";
+import { CarIcon, VehicleEntryIcon, QrTicketIcon, ArrowRightIcon, StarIcon } from "./Icons";
 import "./CampusVehicleStats.css";
 
 export default function CampusVehicleStats({
@@ -83,7 +83,7 @@ export default function CampusVehicleStats({
           <div className="campus-stat-title">Vehicles Inside Campus</div>
           <div className="campus-stat-desc">Active inside campus (until exit)</div>
           {onSelectInside && (
-            <span className="stat-click-hint">View vehicles inside ➔</span>
+            <span className="stat-click-hint" style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>View vehicles inside <ArrowRightIcon size={12} /></span>
           )}
         </div>
         <div className="campus-stat-icon-box icon-box-inside" title="Vehicles currently inside campus today">
@@ -102,8 +102,8 @@ export default function CampusVehicleStats({
       >
         <div className="campus-stat-info">
           <div className="stat-badge-row">
-            <span className="stat-badge stat-badge-visited">
-              ★ Today's Visits
+            <span className="stat-badge stat-badge-visited" style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+              <StarIcon size={12} /> Today's Visits
             </span>
           </div>
           <div className="campus-stat-value">
@@ -112,7 +112,7 @@ export default function CampusVehicleStats({
           <div className="campus-stat-title">Total Vehicles Visited Today</div>
           <div className="campus-stat-desc">Vehicle entries &amp; exits logged today</div>
           {onSelectVisited && (
-            <span className="stat-click-hint">View today's visits ➔</span>
+            <span className="stat-click-hint" style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>View today's visits <ArrowRightIcon size={12} /></span>
           )}
         </div>
         <div className="campus-stat-icon-box icon-box-visited" title="Total vehicles visited today">
@@ -141,7 +141,7 @@ export default function CampusVehicleStats({
           <div className="campus-stat-title">Passes Generated Today</div>
           <div className="campus-stat-desc">Created for today's visitors</div>
           {onSelectPasses && (
-            <span className="stat-click-hint">View today's passes ➔</span>
+            <span className="stat-click-hint" style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>View today's passes <ArrowRightIcon size={12} /></span>
           )}
         </div>
         <div className="campus-stat-icon-box icon-box-passes" title="Total passes generated today">
@@ -169,7 +169,7 @@ export default function CampusVehicleStats({
           <div className="campus-stat-title">Not Inside (Awaiting)</div>
           <div className="campus-stat-desc">Pre-created passes not entered yet</div>
           {onSelectNotInside && (
-            <span className="stat-click-hint">View awaiting passes ➔</span>
+            <span className="stat-click-hint" style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>View awaiting passes <ArrowRightIcon size={12} /></span>
           )}
         </div>
         <div className="campus-stat-icon-box icon-box-not-inside" title="Pre-created passes not inside campus">

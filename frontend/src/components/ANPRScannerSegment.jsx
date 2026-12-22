@@ -19,6 +19,14 @@ import {
   SearchIcon,
   ExportIcon,
   FilterIcon,
+  SmartphoneIcon,
+  VideoIcon,
+  GlobeIcon,
+  ImageIcon,
+  ZapIcon,
+  RadioIcon,
+  PauseIcon,
+  LiveDotIcon,
 } from "./Icons";
 import "./ANPRSegment.css";
 
@@ -361,7 +369,7 @@ export default function ANPRScannerSegment({
       } else {
         handleModelInferenceSuccess(res.data, sourceLabel);
         setToast?.({
-          message: `Plate ${res.data.detected_plate} detected by AI Model`,
+          message: `Plate ${res.data.detected_plate} detected by ANPR Model`,
           type: "success",
         });
       }
@@ -529,7 +537,7 @@ export default function ANPRScannerSegment({
           })()}
 
           <span className="anpr-model-pill">
-            <CpuIcon size={14} /> AI Model: Fast-ALPR (YOLOv9 + Transformer OCR)
+            <CpuIcon size={14} /> ANPR Model: YOLO11l + TrOCR
           </span>
 
           {/* Gate Action Toggle */}
@@ -570,35 +578,35 @@ export default function ANPRScannerSegment({
                 className={`anpr-input-tab-btn ${inputMode === "phone_qr" ? "active" : ""}`}
                 onClick={() => { setInputMode("phone_qr"); stopLocalCamera(); }}
               >
-                📱 Wireless Phone Camera
+                <SmartphoneIcon size={14} style={{ marginRight: "5px" }} /> Wireless Phone Camera
               </button>
               <button
                 type="button"
                 className={`anpr-input-tab-btn ${inputMode === "local_cam" ? "active" : ""}`}
                 onClick={() => { setInputMode("local_cam"); startLocalCamera(); }}
               >
-                🎥 Webcam / Continuity
+                <VideoIcon size={14} style={{ marginRight: "5px" }} /> Webcam / Continuity
               </button>
               <button
                 type="button"
                 className={`anpr-input-tab-btn ${inputMode === "ip_stream" ? "active" : ""}`}
                 onClick={() => { setInputMode("ip_stream"); stopLocalCamera(); }}
               >
-                🌐 Phone IP Stream
+                <GlobeIcon size={14} style={{ marginRight: "5px" }} /> Phone IP Stream
               </button>
               <button
                 type="button"
                 className={`anpr-input-tab-btn ${inputMode === "upload" ? "active" : ""}`}
                 onClick={() => { setInputMode("upload"); stopLocalCamera(); }}
               >
-                🖼️ Upload Photo
+                <ImageIcon size={14} style={{ marginRight: "5px" }} /> Upload Photo
               </button>
               <button
                 type="button"
                 className={`anpr-input-tab-btn ${inputMode === "simulator" ? "active" : ""}`}
                 onClick={() => { setInputMode("simulator"); stopLocalCamera(); }}
               >
-                ⚡ Simulator
+                <ZapIcon size={14} style={{ marginRight: "5px" }} /> Simulator
               </button>
             </div>
           </div>
@@ -619,12 +627,20 @@ export default function ANPRScannerSegment({
                     className="anpr-live-feed-img"
                   />
                   <div className="anpr-live-feed-overlay">
-                    <span className="anpr-live-badge">
-                      {remoteFrameStatus.stream_state === "streaming"
-                        ? "🔴 LIVE FEED"
-                        : remoteFrameStatus.stream_state === "paused"
-                        ? "⏸ PAUSED"
-                        : "📸 LATEST FRAME"}{" "}
+                    <span className="anpr-live-badge" style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                      {remoteFrameStatus.stream_state === "streaming" ? (
+                        <>
+                          <LiveDotIcon size={8} /> LIVE FEED
+                        </>
+                      ) : remoteFrameStatus.stream_state === "paused" ? (
+                        <>
+                          <PauseIcon size={11} /> PAUSED
+                        </>
+                      ) : (
+                        <>
+                          <CameraIcon size={12} /> LATEST FRAME
+                        </>
+                      )}{" "}
                       • #{remoteFrameStatus.frame_id}
                     </span>
                     <span className="anpr-live-badge">
@@ -636,12 +652,14 @@ export default function ANPRScannerSegment({
                 </div>
               ) : (
                 <div className="anpr-live-feed-box" style={{ flexDirection: "column", gap: "8px", padding: "20px", textAlign: "center" }}>
-                  <div style={{ fontSize: "2rem" }}>📡</div>
+                  <div style={{ color: "#94a3b8", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    <RadioIcon size={32} />
+                  </div>
                   <div style={{ color: "#e2e8f0", fontWeight: 700, fontSize: "0.95rem" }}>
                     Awaiting Live Mobile Camera Feed
                   </div>
                   <div style={{ color: "#94a3b8", fontSize: "0.8rem", maxWidth: "340px" }}>
-                    Sign in to the <strong>VVAS Android App</strong> with <code>gatecam</code> / <code>gatecam123</code> (or Guard/Admin <strong>📡 Cam</strong>) and tap <strong>Start Live Feed</strong>.
+                    Sign in to the <strong>VVAS Android App</strong> with <code>gatecam</code> / <code>gatecam123</code> (or Guard/Admin <strong>Cam</strong>) and tap <strong>Start Live Feed</strong>.
                   </div>
                 </div>
               )}
@@ -703,7 +721,7 @@ export default function ANPRScannerSegment({
                       <span className="anpr-step-num">1</span>
                       <span>
                         <strong>VVAS Android App:</strong> Login with dedicated camera credentials{" "}
-                        <code>gatecam</code> / <code>gatecam123</code> (or Guard/Admin <strong>📡 Cam</strong>) and tap <strong>Start Live Feed</strong>.
+                        <code>gatecam</code> / <code>gatecam123</code> (or Guard/Admin <strong>Cam</strong>) and tap <strong>Start Live Feed</strong>.
                       </span>
                     </div>
                     <div className="anpr-phone-step">
@@ -888,7 +906,7 @@ export default function ANPRScannerSegment({
           {inputMode === "simulator" && (
             <div>
               <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: "12px" }}>
-                Select an arriving vehicle from the gate sensor queue or active passes to simulate automated AI plate reading:
+                Select an arriving vehicle from the gate sensor queue or active passes to simulate automated ANPR plate reading:
               </p>
 
               <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
@@ -940,7 +958,7 @@ export default function ANPRScannerSegment({
             <div className="anpr-scanning-box">
               <div className="anpr-laser"></div>
               <CpuIcon size={32} style={{ color: "#22c55e", marginBottom: "12px", animation: "badgeGlowPulse 1s infinite" }} />
-              <div style={{ fontWeight: 700, fontSize: "1rem" }}>ANPR AI Model Processing</div>
+              <div style={{ fontWeight: 700, fontSize: "1rem" }}>ANPR Model Processing</div>
               <div style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: "4px" }}>
                 Running localization and character recognition on frame...
               </div>

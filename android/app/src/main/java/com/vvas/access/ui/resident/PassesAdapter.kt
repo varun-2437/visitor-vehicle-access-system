@@ -56,22 +56,22 @@ class PassesAdapter(
             // Status Badge formatting matching web dashboard colors
             when (pass.status?.lowercase() ?: "not_inside") {
                 "in_campus", "used" -> {
-                    binding.tvStatusBadge.text = "● IN CAMPUS"
+                    binding.tvStatusBadge.text = "IN CAMPUS"
                     binding.tvStatusBadge.setBackgroundResource(R.drawable.bg_status_in_campus)
                     binding.tvStatusBadge.setTextColor(ContextCompat.getColor(context, R.color.status_in_campus))
                 }
                 "not_inside", "approved", "pending" -> {
-                    binding.tvStatusBadge.text = "⏳ NOT INSIDE"
+                    binding.tvStatusBadge.text = "NOT INSIDE"
                     binding.tvStatusBadge.setBackgroundResource(R.drawable.bg_status_not_inside)
                     binding.tvStatusBadge.setTextColor(ContextCompat.getColor(context, R.color.status_not_inside))
                 }
                 "exited" -> {
-                    binding.tvStatusBadge.text = "✓ EXITED"
+                    binding.tvStatusBadge.text = "EXITED"
                     binding.tvStatusBadge.setBackgroundResource(R.drawable.bg_status_exited)
                     binding.tvStatusBadge.setTextColor(ContextCompat.getColor(context, R.color.status_exited))
                 }
                 else -> {
-                    binding.tvStatusBadge.text = "⚠️ EXPIRED"
+                    binding.tvStatusBadge.text = "EXPIRED"
                     binding.tvStatusBadge.setBackgroundResource(R.drawable.bg_status_expired)
                     binding.tvStatusBadge.setTextColor(ContextCompat.getColor(context, R.color.status_expired))
                 }

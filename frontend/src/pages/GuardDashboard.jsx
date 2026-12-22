@@ -674,7 +674,7 @@ export default function GuardDashboard() {
             onClick={() => setActiveTab("anpr")}
             style={{ display: "flex", alignItems: "center", gap: "6px" }}
           >
-            <CarPlateIcon size={16} /> ANPR Plate Recognition (AI Model)
+            <CarPlateIcon size={16} /> ANPR Plate Recognition
           </button>
           <button
             className={`tab ${activeTab === "passes" ? "active" : ""}`}
@@ -798,7 +798,7 @@ export default function GuardDashboard() {
                 <CarPlateIcon size={22} style={{ color: "var(--primary)" }} />
                 <div>
                   <span style={{ fontSize: "0.875rem", fontWeight: 700, display: "block" }}>Prefer Automated Number Plate Recognition (ANPR)?</span>
-                  <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Let the AI Vision Model detect and fetch vehicle license plates directly from camera feeds.</span>
+                  <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Let the ANPR model detect and fetch vehicle license plates directly from camera feeds.</span>
                 </div>
               </div>
               <button
@@ -836,8 +836,12 @@ export default function GuardDashboard() {
                           required
                         />
                         {manualVehicle && (
-                          <small style={{ color: (/^[A-Z0-9\s-]{4,15}$/i.test(manualVehicle.trim())) ? "var(--success)" : "var(--danger)", fontSize: "0.8rem", marginTop: "4px", display: "block" }}>
-                            {(/^[A-Z0-9\s-]{4,15}$/i.test(manualVehicle.trim())) ? "✓ Valid vehicle license plate format" : "Format should be e.g. MH14DX5842 or KA01AB1234"}
+                          <small style={{ color: (/^[A-Z0-9\s-]{4,15}$/i.test(manualVehicle.trim())) ? "var(--success)" : "var(--danger)", fontSize: "0.8rem", marginTop: "4px", display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                            {(/^[A-Z0-9\s-]{4,15}$/i.test(manualVehicle.trim())) ? (
+                              <>
+                                <CheckCircleIcon size={13} /> Valid vehicle license plate format
+                              </>
+                            ) : "Format should be e.g. MH14DX5842 or KA01AB1234"}
                           </small>
                         )}
                       </div>
@@ -894,7 +898,7 @@ export default function GuardDashboard() {
           </>
         )}
 
-        {/* Tab: Automated Number Plate Recognition (ANPR / AI Model) */}
+        {/* Tab: Automated Number Plate Recognition (ANPR Model) */}
         {activeTab === "anpr" && (
           <ANPRScannerSegment
             onLogComplete={fetchTodayData}

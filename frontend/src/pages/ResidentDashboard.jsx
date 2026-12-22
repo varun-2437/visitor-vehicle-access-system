@@ -19,6 +19,11 @@ import {
   CalendarIcon,
   ClockIcon,
   PrinterIcon,
+  CameraIcon,
+  ArrowRightIcon,
+  CarIcon,
+  CheckCircleIcon,
+  AlertTriangleIcon,
 } from "../components/Icons";
 
 export default function ResidentDashboard({ portalRole, initialTab = "passes" }) {
@@ -48,6 +53,43 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
   const [error, setError] = useState("");
   const [qrImage, setQrImage] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [scanningPlate, setScanningPlate] = useState(false);
+
+  const handleScanPlatePhoto = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setScanningPlate(true);
+    setError("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await API.post("/api/anpr/detect-plate", fd, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      if (res.data?.success && res.data?.detected_plate) {
+        const plate = res.data.detected_plate.toUpperCase();
+        setFormData((prev) => ({ ...prev, vehicle_number: plate }));
+        const confPct = Math.round((res.data.confidence || 0) * 100);
+        setToast({
+          message: `Plate ${plate} detected (${confPct}% confidence)!`,
+          type: "success",
+        });
+      } else {
+        setToast({
+          message: res.data?.message || "No plate detected in photo. Please try a clearer close-up.",
+          type: "error",
+        });
+      }
+    } catch (err) {
+      setToast({
+        message: err.response?.data?.detail || "ANPR Plate Reader is currently unreachable.",
+        type: "error",
+      });
+    } finally {
+      setScanningPlate(false);
+    }
+  };
 
   useEffect(() => {
     fetchPasses();
@@ -250,7 +292,7 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
             <div className="form-step-container">
               <div className="breadcrumb-container" style={{ marginBottom: "16px" }}>
                 <span className="breadcrumb-item active">Step 1: Fill Visitor Details</span>
-                <span className="breadcrumb-separator">➔</span>
+                <span className="breadcrumb-separator"><ArrowRightIcon size={12} /></span>
                 <span className="breadcrumb-item">{qrImage ? "Step 2: QR Pass Ready" : "Step 2: Generate"}</span>
               </div>
 
@@ -267,8 +309,28 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
                         <input value={formData.visitor_name} onChange={(e) => setFormData({ ...formData, visitor_name: e.target.value })} required />
                       </div>
                       <div className="form-group">
-                        <label>
-                          Vehicle Number <span style={{ color: "var(--text-muted)", fontSize: "0.8rem", fontWeight: "normal" }}>(Optional)</span>
+                        <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                          <span>
+                            Vehicle Number <span style={{ color: "var(--text-muted)", fontSize: "0.8rem", fontWeight: "normal" }}>(Optional)</span>
+                          </span>
+                          <label
+                            className="btn btn-outline btn-sm"
+                            style={{ cursor: scanningPlate ? "wait" : "pointer", margin: 0, fontSize: "0.75rem", padding: "3px 10px", display: "inline-flex", alignItems: "center", gap: "5px" }}
+                          >
+                            {scanningPlate ? "Scanning plate..." : (
+                              <>
+                                <CameraIcon size={13} /> Upload Photo (ANPR Scan)
+                              </>
+                            )}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              capture="environment"
+                              onChange={handleScanPlatePhoto}
+                              disabled={scanningPlate}
+                              style={{ display: "none" }}
+                            />
+                          </label>
                         </label>
                         <input
                           value={formData.vehicle_number}
@@ -287,7 +349,7 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
                         <label>
                           Purpose <span style={{ color: "var(--text-muted)", fontSize: "0.8rem", fontWeight: "normal" }}>(Optional)</span>
                         </label>
-                        <input value={formData.purpose} onChange={(e) => setFormData({ ...formData, purpose: e.target.value })} placeholder="e.g. Delivery, Guest" />
+                        <input value={formData.purpose} onChange={(e) => setFormData({ ...formData, purpose: e.target.value })} placeholder={isFaculty ? "e.g. Guest, Delivery, Maintenance" : "e.g. Student Visit, Pickup / Drop"} />
                       </div>
                       <div className="form-group">
                         <label>
@@ -517,7 +579,7 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
             {/* CONDITIONAL EXIT QR CODE DISPLAY: Show Exit QR Code ONLY when vehicle is inside campus */}
             {(selectedPass.status === "in_campus" || selectedPass.status === "used") ? (
               <div style={{ background: "rgba(4, 120, 87, 0.06)", border: "1px solid var(--success-border)", borderRadius: "var(--radius)", padding: "16px", textAlign: "center" }}>
-                <span className="badge badge-in_campus" style={{ marginBottom: "8px", display: "inline-block" }}>🚗 VEHICLE IS INSIDE CAMPUS</span>
+                <span className="badge badge-in_campus" style={{ marginBottom: "8px", display: "inline-flex", alignItems: "center", gap: "5px" }}><CarIcon size={13} /> VEHICLE IS INSIDE CAMPUS</span>
                 <h4 style={{ margin: "4px 0 8px 0", color: "var(--success)" }}>EXIT QR CODE</h4>
                 <p style={{ fontSize: "0.825rem", color: "var(--text-muted)", marginBottom: "12px" }}>
                   Present this <strong>Exit QR Code</strong> to the Security Guard when the vehicle exits the campus gate.
@@ -526,7 +588,7 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
               </div>
             ) : (selectedPass.status === "not_inside" || selectedPass.status === "approved" || selectedPass.status === "pending") ? (
               <div style={{ background: "var(--bg-input)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "16px", textAlign: "center" }}>
-                <span className="badge badge-not_inside" style={{ marginBottom: "8px", display: "inline-block" }}>⏳ VEHICLE NOT INSIDE CAMPUS YET</span>
+                <span className="badge badge-not_inside" style={{ marginBottom: "8px", display: "inline-flex", alignItems: "center", gap: "5px" }}><ClockIcon size={13} /> VEHICLE NOT INSIDE CAMPUS YET</span>
                 <h4 style={{ margin: "4px 0 8px 0", color: "var(--primary)" }}>ENTRY QR CODE</h4>
                 <p style={{ fontSize: "0.825rem", color: "var(--text-muted)", marginBottom: "12px" }}>
                   Present this <strong>Entry QR Code</strong> to the Security Guard at the entrance gate.
@@ -535,7 +597,7 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
               </div>
             ) : selectedPass.status === "exited" ? (
               <div style={{ background: "rgba(15, 23, 42, 0.04)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "20px", textAlign: "center" }}>
-                <span className="badge badge-exited" style={{ marginBottom: "8px", display: "inline-block" }}>✅ VEHICLE HAS EXITED CAMPUS</span>
+                <span className="badge badge-exited" style={{ marginBottom: "8px", display: "inline-flex", alignItems: "center", gap: "5px" }}><CheckCircleIcon size={13} /> VEHICLE HAS EXITED CAMPUS</span>
                 <h4 style={{ margin: "4px 0 8px 0", color: "var(--text-muted)" }}>VISIT COMPLETED</h4>
                 <p style={{ fontSize: "0.825rem", color: "var(--text-muted)" }}>
                   This vehicle has completed its visit and exited the campus. The QR code pass is now deactivated.
@@ -543,7 +605,7 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
               </div>
             ) : (
               <div style={{ background: "rgba(159, 18, 57, 0.04)", border: "1px solid var(--danger-border)", borderRadius: "var(--radius)", padding: "20px", textAlign: "center" }}>
-                <span className="badge badge-expired" style={{ marginBottom: "8px", display: "inline-block" }}>⚠️ PASS EXPIRED</span>
+                <span className="badge badge-expired" style={{ marginBottom: "8px", display: "inline-flex", alignItems: "center", gap: "5px" }}><AlertTriangleIcon size={13} /> PASS EXPIRED</span>
                 <h4 style={{ margin: "4px 0 8px 0", color: "var(--danger)" }}>PASS EXPIRED</h4>
                 <p style={{ fontSize: "0.825rem", color: "var(--text-muted)" }}>
                   This visitor pass validity period has expired. Please generate a new pass.
