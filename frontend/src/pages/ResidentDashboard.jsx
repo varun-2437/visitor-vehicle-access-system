@@ -21,10 +21,12 @@ import {
   PrinterIcon,
 } from "../components/Icons";
 
-export default function ResidentDashboard({ portalRole }) {
+export default function ResidentDashboard({ portalRole, initialTab = "passes" }) {
   const user = JSON.parse(localStorage.getItem("user") || "null");
-  const effectiveRole = portalRole || (user?.role === "faculty" ? "faculty" : "parent");
+  const effectiveRole = portalRole || (user?.role === "faculty" ? "faculty" : user?.role === "student" ? "student" : "parent");
   const isFaculty = effectiveRole === "faculty";
+  const isStudent = effectiveRole === "student";
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [passes, setPasses] = useState([]);
   const [showForm, setShowForm] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -209,9 +211,29 @@ export default function ResidentDashboard({ portalRole }) {
       <Toast message={toast.message} type={toast.type} onClose={() => setToast({ message: "", type: "info" })} />
 
       <div className="dashboard">
-        <h2>{isFaculty ? "Faculty Portal" : "Parent Portal"}</h2>
+        <h2>{isFaculty ? "Faculty Portal" : isStudent ? "Student Portal" : "Parent Portal"}</h2>
 
-        <PermanentVehicleCard ownerRole={effectiveRole} user={user} />
+        <div className="tabs" style={{ marginBottom: "18px" }}>
+          <button
+            type="button"
+            className={`tab ${activeTab === "passes" ? "active" : ""}`}
+            onClick={() => setActiveTab("passes")}
+          >
+            My Visitor Passes
+          </button>
+          <button
+            type="button"
+            className={`tab ${activeTab === "permanent" ? "active" : ""}`}
+            onClick={() => setActiveTab("permanent")}
+          >
+            Permanent Vehicle Registration
+          </button>
+        </div>
+
+        {activeTab === "permanent" ? (
+          <PermanentVehicleCard ownerRole={isFaculty ? "faculty" : "parent"} user={user} />
+        ) : (
+          <>
 
         {message && <div className="alert alert-success">{message}</div>}
         {error && <div className="alert alert-error">{error}</div>}
@@ -471,6 +493,8 @@ export default function ResidentDashboard({ portalRole }) {
             </div>
           )}
         </div>
+          </>
+        )}
       </div>
 
       {/* Selected Pass Details & Exit/Entry QR Modal */}

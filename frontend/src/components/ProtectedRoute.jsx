@@ -14,9 +14,11 @@ export default function ProtectedRoute({ children, allowedRoles }) {
     const dashboardMap = {
       admin: "/admin",
       parent: "/parent",
+      student: "/student",
       resident: "/parent",
       faculty: "/faculty",
       guard: "/guard",
+      camera: "/phone-camera",
     };
     return <Navigate to={dashboardMap[user.role] || "/login"} replace />;
   }

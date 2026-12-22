@@ -7,7 +7,7 @@
     <string name="login_title">Sign In</string>
     <string name="username_hint">Username</string>
     <string name="password_hint">Password</string>
-    <string name="server_url_hint">API Server IP (e.g. 10.191.102.166:8000)</string>
+    <string name="server_url_hint">Backend URL</string>
     <string name="sign_in_btn">Sign In to Campus Portal</string>
     <string name="logout_btn">Logout</string>
 

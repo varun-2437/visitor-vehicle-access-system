@@ -72,6 +72,7 @@ export default function Navbar() {
     admin: "/admin",
     resident: "/parent",
     parent: "/parent",
+    student: "/student",
     faculty: "/faculty",
     guard: "/guard",
   };
@@ -82,6 +83,7 @@ export default function Navbar() {
     admin: "System Admin",
     resident: "Parent",
     parent: "Parent",
+    student: "Student",
     faculty: "Faculty",
     guard: "Security Guard",
   };
@@ -90,6 +92,8 @@ export default function Navbar() {
     "/admin": "Admin Console",
     "/resident": "Parent Portal",
     "/parent": "Parent Portal",
+    "/student": "Student Portal",
+    "/permanent-vehicle": "Permanent Vehicle",
     "/faculty": "Faculty Portal",
     "/guard": "Gate Guard Terminal",
   };

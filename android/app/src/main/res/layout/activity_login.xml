@@ -262,12 +262,13 @@
                         android:textSize="10sp" />
                 </LinearLayout>
 
-                <!-- Server Settings Expandable -->
+                <!-- Server Settings hidden (uses cloud backend by default) -->
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginVertical="16dp"
-                    android:background="@color/divider" />
+                    android:background="@color/divider"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/tvToggleServerSettings"
@@ -276,10 +277,11 @@
                     android:layout_gravity="center"
                     android:clickable="true"
                     android:focusable="true"
-                    android:text="Configure Server Address"
+                    android:text=""
                     android:textColor="@color/primary_crimson"
                     android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    android:visibility="gone" />
 
                 <LinearLayout
                     android:id="@+id/layoutServerSettings"

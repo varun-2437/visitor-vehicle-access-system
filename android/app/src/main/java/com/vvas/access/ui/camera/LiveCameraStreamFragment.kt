@@ -145,7 +145,7 @@ class LiveCameraStreamFragment : Fragment() {
             }
             val etUrl = android.widget.EditText(requireContext()).apply {
                 setText(session.cameraServerUrl)
-                hint = "http://192.168.1.100:8000/"
+                hint = "https://..."
                 inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
                 setBackgroundResource(com.vvas.access.R.drawable.bg_input_field)
                 setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (10 * dp).toInt())

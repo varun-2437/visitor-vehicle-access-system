@@ -24,9 +24,11 @@ export default function Login() {
       const dashboardMap = {
         admin: "/admin",
         parent: "/parent",
+        student: "/student",
         resident: "/parent",
         faculty: "/faculty",
         guard: "/guard",
+        camera: "/phone-camera",
       };
       if (dashboardMap[user.role]) {
         navigate(dashboardMap[user.role], { replace: true });
@@ -77,9 +79,11 @@ export default function Login() {
         const dashboardMap = {
           admin: "/admin",
           parent: "/parent",
+          student: "/student",
           resident: "/parent",
           faculty: "/faculty",
           guard: "/guard",
+          camera: "/phone-camera",
         };
         navigate(dashboardMap[user.role] || "/admin");
       }, 250);
@@ -297,8 +301,11 @@ export default function Login() {
                   onChange={(e) => setSignupData({ ...signupData, role: e.target.value })}
                 >
                   <option value="parent">Parent</option>
+                  <option value="student">Student</option>
+                  <option value="resident">Resident</option>
                   <option value="faculty">Faculty</option>
                   <option value="guard">Security Guard</option>
+                  <option value="camera">GateCam (Camera Node)</option>
                 </select>
               </div>
               {signupData.role === "parent" || signupData.role === "resident" ? (

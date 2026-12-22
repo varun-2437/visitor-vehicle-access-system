@@ -92,10 +92,21 @@ class CreatePassBottomSheet(
     }
 
     private fun setupPurposePresets() {
-        binding.chipPurposeGuest.setOnClickListener { binding.etPurpose.setText("Guest Visit / Meeting") }
-        binding.chipPurposeDelivery.setOnClickListener { binding.etPurpose.setText("Grocery & Parcel Delivery") }
-        binding.chipPurposeMaintenance.setOnClickListener { binding.etPurpose.setText("Carpentry & Maintenance") }
-        binding.chipPurposeCab.setOnClickListener { binding.etPurpose.setText("Cab / Taxi Drop-off") }
+        val role = com.vvas.access.data.storage.SessionManager(requireContext()).currentUser?.role?.lowercase() ?: "parent"
+        if (role == "parent" || role == "student") {
+            binding.chipPurposeDelivery.visibility = View.GONE
+            binding.chipPurposeMaintenance.visibility = View.GONE
+            binding.chipPurposeGuest.text = "Student Visit"
+            binding.chipPurposeCab.text = "Pickup / Drop"
+            binding.etPurpose.hint = "e.g. Student Visit / Pickup"
+            binding.chipPurposeGuest.setOnClickListener { binding.etPurpose.setText("Student Visit") }
+            binding.chipPurposeCab.setOnClickListener { binding.etPurpose.setText("Pickup / Drop-off") }
+        } else {
+            binding.chipPurposeGuest.setOnClickListener { binding.etPurpose.setText("Guest Visit / Meeting") }
+            binding.chipPurposeDelivery.setOnClickListener { binding.etPurpose.setText("Grocery & Parcel Delivery") }
+            binding.chipPurposeMaintenance.setOnClickListener { binding.etPurpose.setText("Carpentry & Maintenance") }
+            binding.chipPurposeCab.setOnClickListener { binding.etPurpose.setText("Cab / Taxi Drop-off") }
+        }
     }
 
     private fun setupDurationButtons() {

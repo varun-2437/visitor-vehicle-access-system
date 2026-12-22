@@ -190,12 +190,13 @@ class LoginActivity : AppCompatActivity() {
         binding.btnCreateAccount.setOnClickListener {
             val dp = resources.displayMetrics.density
             val padH = (20 * dp).toInt()
-            val padV = (12 * dp).toInt()
-            val fieldH = (44 * dp).toInt()
-            val gap = (8 * dp).toInt()
+            val padV = (14 * dp).toInt()
+            val fieldH = (46 * dp).toInt()
+            val gap = (10 * dp).toInt()
 
             val container = android.widget.LinearLayout(this).apply {
                 orientation = android.widget.LinearLayout.VERTICAL
+                setBackgroundColor(android.graphics.Color.WHITE)
                 setPadding(padH, padV, padH, padV / 2)
             }
 
@@ -203,11 +204,15 @@ class LoginActivity : AppCompatActivity() {
                 android.widget.EditText(this).apply {
                     hint = hintText
                     inputType = type
-                    setBackgroundResource(com.vvas.access.R.drawable.bg_input_field)
-                    setTextColor(androidx.core.content.ContextCompat.getColor(this@LoginActivity, com.vvas.access.R.color.text_primary))
-                    setHintTextColor(androidx.core.content.ContextCompat.getColor(this@LoginActivity, com.vvas.access.R.color.text_muted))
+                    setTextColor(android.graphics.Color.parseColor("#0F172A"))
+                    setHintTextColor(android.graphics.Color.parseColor("#94A3B8"))
                     textSize = 14f
                     setPadding((14 * dp).toInt(), 0, (14 * dp).toInt(), 0)
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(android.graphics.Color.parseColor("#F8FAFC"))
+                        setStroke((1 * dp).toInt(), android.graphics.Color.parseColor("#CBD5E1"))
+                        cornerRadius = 10 * dp
+                    }
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                         fieldH
@@ -218,37 +223,63 @@ class LoginActivity : AppCompatActivity() {
             val etUsername = styledField("Username *", android.text.InputType.TYPE_CLASS_TEXT)
             val etEmail = styledField("Email *", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
             val etPassword = styledField("Password (min 6 chars) *", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
-            val etFlat = styledField("Flat / Unit Number (e.g. A-204)", android.text.InputType.TYPE_CLASS_TEXT)
+            val etFlat = styledField("Student Name / Roll No", android.text.InputType.TYPE_CLASS_TEXT)
 
             val roleLabel = android.widget.TextView(this).apply {
-                text = "Account Role"
+                text = "Account Role *"
                 textSize = 12f
-                setTextColor(androidx.core.content.ContextCompat.getColor(this@LoginActivity, com.vvas.access.R.color.text_secondary))
-                setPadding(0, (4 * dp).toInt(), 0, (4 * dp).toInt())
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(android.graphics.Color.parseColor("#475569"))
+                setPadding(0, (2 * dp).toInt(), 0, (4 * dp).toInt())
             }
-            val rgRole = android.widget.RadioGroup(this).apply {
-                orientation = android.widget.RadioGroup.VERTICAL
-            }
-            val rbResident = android.widget.RadioButton(this).apply {
-                text = "Parent (Requires Admin Approval)"
-                isChecked = true
-                setTextColor(androidx.core.content.ContextCompat.getColor(this@LoginActivity, com.vvas.access.R.color.text_primary))
-            }
-            val rbFaculty = android.widget.RadioButton(this).apply {
-                text = "Faculty (Requires Admin Approval)"
-                setTextColor(androidx.core.content.ContextCompat.getColor(this@LoginActivity, com.vvas.access.R.color.text_primary))
-            }
-            val rbGuard = android.widget.RadioButton(this).apply {
-                text = "Guard (Requires Admin Approval)"
-                setTextColor(androidx.core.content.ContextCompat.getColor(this@LoginActivity, com.vvas.access.R.color.text_primary))
-            }
-            rgRole.addView(rbResident)
-            rgRole.addView(rbFaculty)
-            rgRole.addView(rbGuard)
 
-            rgRole.setOnCheckedChangeListener { _, checkedId ->
-                etFlat.visibility = if (checkedId == rbGuard.id) View.GONE else View.VISIBLE
-                etFlat.hint = if (checkedId == rbFaculty.id) "Department / Cabin" else "Student Roll No / Flat"
+            val roleEntries = listOf(
+                "Parent" to "parent",
+                "Student" to "student",
+                "Resident" to "resident",
+                "Faculty" to "faculty",
+                "Security Guard" to "guard",
+                "GateCam (Camera Node)" to "camera"
+            )
+            val spRole = android.widget.Spinner(this).apply {
+                adapter = android.widget.ArrayAdapter(
+                    this@LoginActivity,
+                    android.R.layout.simple_spinner_dropdown_item,
+                    roleEntries.map { it.first }
+                )
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(android.graphics.Color.parseColor("#F8FAFC"))
+                    setStroke((1 * dp).toInt(), android.graphics.Color.parseColor("#CBD5E1"))
+                    cornerRadius = 10 * dp
+                }
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    fieldH
+                ).apply { bottomMargin = gap }
+            }
+
+            spRole.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    val selectedRole = roleEntries[position].second
+                    when (selectedRole) {
+                        "parent", "student" -> {
+                            etFlat.visibility = View.VISIBLE
+                            etFlat.hint = "Student Roll No *"
+                        }
+                        "faculty" -> {
+                            etFlat.visibility = View.VISIBLE
+                            etFlat.hint = "Department / Cabin *"
+                        }
+                        "resident" -> {
+                            etFlat.visibility = View.VISIBLE
+                            etFlat.hint = "Flat / Unit Number *"
+                        }
+                        else -> {
+                            etFlat.visibility = View.GONE
+                        }
+                    }
+                }
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
             }
 
             container.addView(etFullName)
@@ -256,12 +287,14 @@ class LoginActivity : AppCompatActivity() {
             container.addView(etEmail)
             container.addView(etPassword)
             container.addView(roleLabel)
-            container.addView(rgRole)
+            container.addView(spRole)
             container.addView(etFlat)
 
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(
+                this,
+                com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog
+            )
                 .setTitle("Create New Account")
-                .setIcon(com.vvas.access.R.drawable.ic_person)
                 .setView(container)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Create Account") { _, _ ->
@@ -269,11 +302,7 @@ class LoginActivity : AppCompatActivity() {
                     val username = etUsername.text.toString().trim()
                     val email = etEmail.text.toString().trim()
                     val password = etPassword.text.toString()
-                    val role = when {
-                        rbGuard.isChecked -> "guard"
-                        rbFaculty.isChecked -> "faculty"
-                        else -> "parent"
-                    }
+                    val role = roleEntries[spRole.selectedItemPosition].second
                     val flat = etFlat.text.toString().trim().ifEmpty { null }
 
                     if (fullName.isEmpty() || username.isEmpty() || email.isEmpty() || password.length < 6) {
@@ -294,20 +323,14 @@ class LoginActivity : AppCompatActivity() {
                                     password = password,
                                     fullName = fullName,
                                     role = role,
-                                    flatNumber = if (role == "guard") null else flat
+                                    flatNumber = if (role == "guard" || role == "camera") null else flat
                                 )
                             )
                             binding.etUsername.setText(username)
-                            val msg = if (role == "guard") {
-                                "Guard account submitted! An Admin must approve your account before you can sign in."
-                            } else if (role == "faculty") {
-                                "Faculty account created! Awaiting Admin approval."
-                            } else {
-                                "Parent account created! Awaiting Admin approval."
-                            }
+                            val roleDisplay = roleEntries[spRole.selectedItemPosition].first
                             com.google.android.material.dialog.MaterialAlertDialogBuilder(this@LoginActivity)
                                 .setTitle("Account Created")
-                                .setMessage(msg)
+                                .setMessage("$roleDisplay account submitted! Awaiting Admin approval before sign-in.")
                                 .setPositiveButton("OK", null)
                                 .show()
                         } catch (e: Exception) {
@@ -319,7 +342,19 @@ class LoginActivity : AppCompatActivity() {
                         }
                     }
                 }
-                .show()
+                .create()
+
+            dialog.setOnShowListener {
+                dialog.window?.setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
+                    setColor(android.graphics.Color.WHITE)
+                    cornerRadius = 18 * dp
+                })
+                dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+                    .setTextColor(androidx.core.content.ContextCompat.getColor(this@LoginActivity, com.vvas.access.R.color.primary_crimson))
+                dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)
+                    .setTextColor(android.graphics.Color.parseColor("#475569"))
+            }
+            dialog.show()
         }
     }
 

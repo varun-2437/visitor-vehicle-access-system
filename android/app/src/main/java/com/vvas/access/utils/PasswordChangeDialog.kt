@@ -28,13 +28,14 @@ object PasswordChangeDialog {
 
         val layout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            setBackgroundColor(android.graphics.Color.WHITE)
             setPadding(padH, padV, padH, padV / 2)
         }
 
         val subtitle = TextView(context).apply {
             text = "Enter your current password and choose a new password (minimum 6 characters)."
             textSize = 12f
-            setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+            setTextColor(android.graphics.Color.parseColor("#475569"))
             setPadding(0, 0, 0, gap)
         }
         layout.addView(subtitle)
@@ -42,11 +43,15 @@ object PasswordChangeDialog {
         fun styledPwdField(hintText: String): EditText = EditText(context).apply {
             hint = hintText
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setBackgroundResource(R.drawable.bg_input_field)
-            setTextColor(ContextCompat.getColor(context, R.color.text_primary))
-            setHintTextColor(ContextCompat.getColor(context, R.color.text_muted))
+            setTextColor(android.graphics.Color.parseColor("#0F172A"))
+            setHintTextColor(android.graphics.Color.parseColor("#94A3B8"))
             textSize = 14f
             setPadding((14 * dp).toInt(), 0, (14 * dp).toInt(), 0)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor("#F8FAFC"))
+                setStroke((1 * dp).toInt(), android.graphics.Color.parseColor("#CBD5E1"))
+                cornerRadius = 10 * dp
+            }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 fieldH
@@ -60,9 +65,11 @@ object PasswordChangeDialog {
         layout.addView(etNew)
         layout.addView(etConfirm)
 
-        MaterialAlertDialogBuilder(context)
+        val dialog = MaterialAlertDialogBuilder(
+            context,
+            com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog
+        )
             .setTitle("Change Account Password")
-            .setIcon(R.drawable.ic_lock)
             .setView(layout)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Update Password") { _, _ ->
@@ -87,6 +94,18 @@ object PasswordChangeDialog {
                     }
                 }
             }
-            .show()
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.WHITE)
+                cornerRadius = 18 * dp
+            })
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+                .setTextColor(ContextCompat.getColor(context, R.color.primary_crimson))
+            dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)
+                .setTextColor(android.graphics.Color.parseColor("#475569"))
+        }
+        dialog.show()
     }
 }

@@ -151,4 +151,4 @@ def read_response(*, numbers_only):
 
 if __name__ == "__main__":
     import os
-    app.run(host=os.getenv("HOST", "0.0.0.0"), port=int(os.getenv("PORT", "7860")))
+    app.run(host=os.getenv("PLATE_READER_HOST", "127.0.0.1"), port=int(os.getenv("PORT", "7860")))
