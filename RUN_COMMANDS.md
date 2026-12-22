@@ -2,11 +2,11 @@
 
 Open one terminal tab per service and run the commands below.
 
-## 1. Plate Reader (`:7860`) — Mac
+## 1. Plate Reader (`:7860`) + Permanent Cloudflare Tunnel — Mac
 ```bash
-cd "/Users/murugeshvarun/Downloads/sem 5/23CCE381 - Open Lab I/visitor-vehicle-access-system/plate-reader"
-"/Users/murugeshvarun/Documents/ChatGPT/no. plate/.venv/bin/python" app.py
+(cd "/Users/murugeshvarun/Downloads/sem 5/23CCE381 - Open Lab I/visitor-vehicle-access-system/plate-reader" && cloudflared tunnel run --url http://127.0.0.1:7860 vvas-anpr & TUNNEL_PID=$!; trap "kill $TUNNEL_PID 2>/dev/null" EXIT INT TERM; "/Users/murugeshvarun/Documents/ChatGPT/no. plate/.venv/bin/python" app.py)
 ```
+> **Note:** This single command starts both the local ANPR model (`http://127.0.0.1:7860`) and the permanent Cloudflare named tunnel `vvas-anpr` (`https://anpr.fluffywoofminion.shop`), which is already configured as `PLATE_READER_URL` on Railway. Pressing `Ctrl+C` cleanly stops both. The URL never changes between restarts.
 
 ## 2. Backend (`:8000`) — Mac
 ```bash
