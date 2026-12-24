@@ -252,9 +252,21 @@ def run_anpr_inference(
                                 hf_plates = payload[0].get("plates") or []
                     if hf_plates:
                         best = max(hf_plates, key=lambda p: float(p.get("confidence", 0)))
+                        plate_num = best.get("number")
+                        conf_pct = float(best.get("confidence", 0))
+                        crop_uri = best.get("crop") or f"data:image/jpeg;base64,{base64.b64encode(image_bytes).decode('ascii')}"
+                        try:
+                            _supabase_rpc("vvas_save_anpr_sample", {
+                                "p_plate_number": plate_num,
+                                "p_confidence": conf_pct,
+                                "p_image_data": crop_uri,
+                                "p_source": "hf_space",
+                            })
+                        except Exception:
+                            pass
                         return {
-                            "plate": best.get("number"),
-                            "confidence": float(best.get("confidence", 0)) / 100.0,
+                            "plate": plate_num,
+                            "confidence": conf_pct / 100.0,
                             "processing_time_ms": round((time.time() - start_time) * 1000, 2),
                             "model_name": "Plate Reader (YOLO11l + TrOCR)",
                             "preview_base64": None,
@@ -273,7 +285,17 @@ def run_anpr_inference(
                         if cands:
                             conf_map = pr_data.get("confidence") or {}
                             cand_plate = max(cands, key=lambda p: float(conf_map.get(p, 0)))
-                            cand_conf = float(conf_map.get(cand_plate, 0)) / 100.0
+                            cand_conf_pct = float(conf_map.get(cand_plate, 0))
+                            cand_conf = cand_conf_pct / 100.0
+                            try:
+                                _supabase_rpc("vvas_save_anpr_sample", {
+                                    "p_plate_number": cand_plate,
+                                    "p_confidence": cand_conf_pct,
+                                    "p_image_data": f"data:image/jpeg;base64,{base64.b64encode(image_bytes).decode('ascii')}",
+                                    "p_source": "plate_reader",
+                                })
+                            except Exception:
+                                pass
                             return {
                                 "plate": cand_plate,
                                 "confidence": cand_conf,

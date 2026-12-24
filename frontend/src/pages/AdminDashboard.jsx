@@ -23,6 +23,8 @@ import {
   CalendarIcon,
   ClockIcon,
   AlertTriangleIcon,
+  ImageIcon,
+  RefreshIcon,
 } from "../components/Icons";
 
 const KeyIcon = ({ size = 20, className = "" }) => (
@@ -35,6 +37,8 @@ export default function AdminDashboard() {
   const [users, setUsers] = useState([]);
   const [logs, setLogs] = useState([]);
   const [apiKeys, setApiKeys] = useState([]);
+  const [anprSamples, setAnprSamples] = useState([]);
+  const [loadingSamples, setLoadingSamples] = useState(false);
   const [activeTab, setActiveTab] = useState("pending");
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -638,7 +642,83 @@ export default function AdminDashboard() {
           >
             <KeyIcon size={16} /> Permanent Vehicles
           </button>
+          <button
+            className={`tab ${activeTab === "anpr_images" ? "active" : ""}`}
+            onClick={async () => {
+              setActiveTab("anpr_images");
+              setLoadingSamples(true);
+              try {
+                const res = await API.get("/api/admin/anpr-samples");
+                setAnprSamples(Array.isArray(res.data) ? res.data : []);
+              } catch {
+                setAnprSamples([]);
+              } finally {
+                setLoadingSamples(false);
+              }
+            }}
+            style={{ display: "flex", alignItems: "center", gap: "6px" }}
+          >
+            <ImageIcon size={16} /> ANPR Scan Images ({anprSamples.length})
+          </button>
         </div>
+
+        {activeTab === "anpr_images" && (
+          <div className="panel">
+            <div className="panel-header">
+              <h3 style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <ImageIcon size={18} /> Saved ANPR Scan Images ({anprSamples.length})
+              </h3>
+              <button
+                className="btn btn-outline btn-sm"
+                onClick={async () => {
+                  setLoadingSamples(true);
+                  try {
+                    const res = await API.get("/api/admin/anpr-samples");
+                    setAnprSamples(Array.isArray(res.data) ? res.data : []);
+                  } finally {
+                    setLoadingSamples(false);
+                  }
+                }}
+                style={{ display: "flex", alignItems: "center", gap: "4px" }}
+              >
+                <RefreshIcon size={14} /> Refresh
+              </button>
+            </div>
+            {loadingSamples ? (
+              <p className="empty-state">Loading saved ANPR images...</p>
+            ) : anprSamples.length === 0 ? (
+              <p className="empty-state">No ANPR scan images saved yet. Scan a vehicle plate to capture samples.</p>
+            ) : (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: "14px", marginTop: "12px" }}>
+                {anprSamples.map((s) => (
+                  <div key={s.id} style={{ border: "1px solid var(--border)", borderRadius: "10px", overflow: "hidden", background: "var(--bg-input)" }}>
+                    <img src={s.image_data} alt={s.plate_number} style={{ width: "100%", height: "130px", objectFit: "cover", display: "block", background: "#0f172a" }} />
+                    <div style={{ padding: "10px 12px" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}>
+                        <strong style={{ fontSize: "1rem", letterSpacing: "0.04em" }}>{s.plate_number}</strong>
+                        <span className="badge badge-in_campus" style={{ fontSize: "0.72rem" }}>{Math.round(Number(s.confidence || 0))}% conf</span>
+                      </div>
+                      <div style={{ fontSize: "0.74rem", color: "var(--text-muted)", marginTop: "4px" }}>
+                        {formatDateTime(s.created_at)}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        style={{ marginTop: "8px", width: "100%", color: "var(--danger, #dc2626)" }}
+                        onClick={async () => {
+                          await API.delete(`/api/admin/anpr-samples/${s.id}`);
+                          setAnprSamples((prev) => prev.filter((item) => item.id !== s.id));
+                        }}
+                      >
+                        <TrashIcon size={13} /> Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {activeTab === "pending" && (
           <div className="panel">

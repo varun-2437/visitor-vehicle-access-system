@@ -519,7 +519,7 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
                 </thead>
                 <tbody>
                   {filteredPasses.map((p) => (
-                    <tr key={p.id} style={{ cursor: "pointer" }} onClick={() => setSelectedPass(p)}>
+                    <tr key={p.id} style={{ cursor: "pointer" }} onClick={() => setPrintPass(p)}>
                       <td><span className="pass-id-tag">{formatPassId(p.id)}</span></td>
                       <td><strong>{p.visitor_name}</strong></td>
                       <td><code>{p.vehicle_number || "—"}</code></td>
@@ -530,7 +530,7 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
                         <div style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
                           <button
                             className="btn btn-outline btn-sm"
-                            onClick={() => setSelectedPass(p)}
+                            onClick={() => setPrintPass(p)}
                             style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}
                             title="View QR Code"
                           >

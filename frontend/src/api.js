@@ -395,6 +395,19 @@ async function routeToSupabase(config) {
     });
   }
 
+  // ── ANPR Saved Scan Samples (Admin Gallery) ──
+  if (url === "/api/admin/anpr-samples" && method === "get") {
+    return await callRpc("vvas_list_anpr_samples", {
+      p_limit: parseInt(params.limit || 100, 10),
+    });
+  }
+  const deleteAnprSampleMatch = url.match(/^\/api\/admin\/anpr-samples\/(\d+)$/);
+  if (deleteAnprSampleMatch && method === "delete") {
+    return await callRpc("vvas_delete_anpr_sample", {
+      p_id: parseInt(deleteAnprSampleMatch[1], 10),
+    });
+  }
+
   // ── ANPR Entry/Exit Logging -> Route directly to Supabase so stats & logs stay 100% synced ──
   if (url === "/api/anpr/log-entry-exit" && method === "post") {
     const action = (body.action || "entry").toLowerCase();

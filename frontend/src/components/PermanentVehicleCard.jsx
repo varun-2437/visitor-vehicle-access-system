@@ -218,7 +218,7 @@ export default function PermanentVehicleCard({ ownerRole = "parent", user }) {
           )}
         </div>
       ) : (
-        <form onSubmit={handleSave} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px", alignItems: "end" }}>
+        <form onSubmit={handleSave} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px", alignItems: "end" }}>
           <div className="form-group" style={{ marginBottom: 0 }}>
             <label>Vehicle Number Plate *</label>
             <input
@@ -261,21 +261,37 @@ export default function PermanentVehicleCard({ ownerRole = "parent", user }) {
           </div>
           <div className="form-group" style={{ marginBottom: 0 }}>
             <label>Number Plate Photo *</label>
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                const reader = new FileReader();
-                reader.onload = () => setForm((prev) => ({ ...prev, plate_image_url: String(reader.result || "") }));
-                reader.readAsDataURL(file);
+            <label
+              className="btn btn-outline"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "8px",
+                width: "100%",
+                height: "42px",
+                margin: 0,
+                cursor: "pointer",
+                fontWeight: 600,
+                borderColor: form.plate_image_url ? "var(--success, #059669)" : "var(--border)",
+                color: form.plate_image_url ? "var(--success, #059669)" : "var(--text)",
               }}
-            />
-            {form.plate_image_url && (
-              <small style={{ color: "var(--success)", fontSize: "0.75rem" }}>Plate photo attached</small>
-            )}
+            >
+              {form.plate_image_url ? "Plate Photo Attached (Change)" : "Upload Plate Photo"}
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                style={{ display: "none" }}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => setForm((prev) => ({ ...prev, plate_image_url: String(reader.result || "") }));
+                  reader.readAsDataURL(file);
+                }}
+              />
+            </label>
           </div>
           <div className="form-group" style={{ marginBottom: 0 }}>
             <label>Validity Period *</label>
@@ -299,12 +315,12 @@ export default function PermanentVehicleCard({ ownerRole = "parent", user }) {
               />
             </div>
           )}
-          <div style={{ display: "flex", gap: "8px" }}>
-            <button type="submit" className="btn btn-primary" disabled={saving}>
+          <div style={{ display: "flex", gap: "8px", gridColumn: "1 / -1", justifyContent: "flex-end", marginTop: "4px" }}>
+            <button type="submit" className="btn btn-primary" disabled={saving} style={{ whiteSpace: "nowrap", height: "42px", padding: "0 20px" }}>
               {saving ? "Saving..." : record ? "Save & Re-Verify" : "Register Permanent Vehicle"}
             </button>
             {record && (
-              <button type="button" className="btn btn-outline" onClick={() => setEditing(false)}>
+              <button type="button" className="btn btn-outline" onClick={() => setEditing(false)} style={{ height: "42px" }}>
                 Cancel
               </button>
             )}
