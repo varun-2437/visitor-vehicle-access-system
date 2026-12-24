@@ -3,7 +3,9 @@ package com.vvas.access
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -51,7 +53,38 @@ class MainActivity : AppCompatActivity() {
         applyWindowInsets()
         setupTopBar()
         setupBottomNavigation()
+        setupBackExitConfirmation()
         backendStatusMonitor = BackendStatusMonitor(binding.tvBackendStatus)
+    }
+
+    private fun setupBackExitConfirmation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val dp = resources.displayMetrics.density
+                val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(
+                    this@MainActivity,
+                    com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog
+                )
+                    .setTitle("Exit App?")
+                    .setMessage("Do you want to exit VVAS?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Exit") { _, _ -> finish() }
+                    .create()
+                dlg.setOnShowListener {
+                    dlg.window?.setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
+                        setColor(android.graphics.Color.WHITE)
+                        cornerRadius = 18 * dp
+                    })
+                    dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(
+                        ContextCompat.getColor(this@MainActivity, R.color.primary_crimson)
+                    )
+                    dlg.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(
+                        android.graphics.Color.parseColor("#475569")
+                    )
+                }
+                dlg.show()
+            }
+        })
     }
 
     override fun onResume() {

@@ -98,7 +98,7 @@ export default function PermanentVehiclesPanel({ isAdmin = false, onChanged, set
   };
 
   return (
-    <div className="card" style={{ padding: "18px" }}>
+    <div className="panel">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap", marginBottom: "14px" }}>
         <div>
           <h3 style={{ margin: 0 }}>Permanent Vehicles (Parent &amp; Faculty)</h3>
@@ -122,7 +122,15 @@ export default function PermanentVehiclesPanel({ isAdmin = false, onChanged, set
             placeholder="Search plate, owner, RFID..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            style={{ minWidth: "200px" }}
+            style={{
+              minWidth: "200px",
+              padding: "7px 12px",
+              borderRadius: "var(--radius)",
+              border: "1px solid var(--border)",
+              background: "var(--bg-input)",
+              color: "var(--text)",
+              fontSize: "0.85rem",
+            }}
           />
           <button type="button" className="btn btn-outline btn-sm" onClick={load}>Refresh</button>
         </div>

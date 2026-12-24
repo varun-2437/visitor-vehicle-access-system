@@ -190,7 +190,7 @@ export default function RfidRegistryPanel({ canManage = true, onLogUpdate }) {
   });
 
   return (
-    <div className="dashboard-card" style={{ padding: "1.25rem" }}>
+    <div className="panel">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "1rem" }}>
         <div>
           <h3 style={{ margin: 0 }}>Pre-Registered RFID Registry (Tap-to-Enter)</h3>
@@ -200,8 +200,16 @@ export default function RfidRegistryPanel({ canManage = true, onLogUpdate }) {
         </div>
         <input
           type="text"
-          className="form-control"
-          style={{ maxWidth: "260px" }}
+          style={{
+            maxWidth: "260px",
+            width: "100%",
+            padding: "8px 12px",
+            borderRadius: "var(--radius)",
+            border: "1px solid var(--border)",
+            background: "var(--bg-input)",
+            color: "var(--text)",
+            fontSize: "0.875rem",
+          }}
           placeholder="Search UID, owner, or plate..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -217,7 +225,7 @@ export default function RfidRegistryPanel({ canManage = true, onLogUpdate }) {
       {canManage && (
         <>
           {/* Physical Card Read & Write / Rewrite Bar (via Pico W) */}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center", marginBottom: "1rem", padding: "12px", borderRadius: "10px", background: "var(--bg-input, #f8fafc)", border: "1px solid var(--border-color, #e5e7eb)" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center", marginBottom: "1rem", padding: "12px", borderRadius: "var(--radius)", background: "var(--bg-input)", border: "1px solid var(--border)" }}>
             <strong style={{ fontSize: "0.85rem" }}>Physical Card Read / Write (Pico RC522):</strong>
             <button
               type="button"
@@ -228,8 +236,7 @@ export default function RfidRegistryPanel({ canManage = true, onLogUpdate }) {
               {hwBusy ? "Waiting for tap..." : "Read Physical Card"}
             </button>
             <input
-              className="form-control"
-              style={{ maxWidth: "200px" }}
+              style={{ maxWidth: "200px", padding: "7px 10px", borderRadius: "var(--radius)", border: "1px solid var(--border)", background: "var(--bg-card)", color: "var(--text)", fontSize: "0.85rem" }}
               maxLength={16}
               placeholder="Data to write (max 16 chars)"
               value={writeText}
@@ -251,30 +258,30 @@ export default function RfidRegistryPanel({ canManage = true, onLogUpdate }) {
           </div>
 
           {/* Add / Register RFID Form */}
-          <form onSubmit={handleAddOrUpdate} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(155px, 1fr))", gap: "10px", marginBottom: "1.25rem", padding: "12px", borderRadius: "10px", border: "1px solid var(--border-color, #e5e7eb)" }}>
+          <form onSubmit={handleAddOrUpdate} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(155px, 1fr))", gap: "10px", marginBottom: "1.25rem", padding: "12px", borderRadius: "var(--radius)", background: "var(--bg-input)", border: "1px solid var(--border)" }}>
             <input
-              className="form-control"
+              style={{ padding: "8px 10px", borderRadius: "var(--radius)", border: "1px solid var(--border)", background: "var(--bg-card)", color: "var(--text)", fontSize: "0.85rem" }}
               placeholder="Tag UID (e.g. A1B2C3D4) *"
               value={form.tag_uid}
               onChange={(e) => setForm({ ...form, tag_uid: e.target.value.toUpperCase() })}
               required
             />
             <input
-              className="form-control"
+              style={{ padding: "8px 10px", borderRadius: "var(--radius)", border: "1px solid var(--border)", background: "var(--bg-card)", color: "var(--text)", fontSize: "0.85rem" }}
               placeholder="Owner Full Name *"
               value={form.owner_name}
               onChange={(e) => setForm({ ...form, owner_name: e.target.value })}
               required
             />
             <input
-              className="form-control"
+              style={{ padding: "8px 10px", borderRadius: "var(--radius)", border: "1px solid var(--border)", background: "var(--bg-card)", color: "var(--text)", fontSize: "0.85rem" }}
               placeholder="Vehicle Plate *"
               value={form.vehicle_number}
               onChange={(e) => setForm({ ...form, vehicle_number: e.target.value.toUpperCase() })}
               required
             />
             <select
-              className="form-control"
+              style={{ padding: "8px 10px", borderRadius: "var(--radius)", border: "1px solid var(--border)", background: "var(--bg-card)", color: "var(--text)", fontSize: "0.85rem" }}
               value={form.role_label}
               onChange={(e) => setForm({ ...form, role_label: e.target.value })}
             >
@@ -284,7 +291,7 @@ export default function RfidRegistryPanel({ canManage = true, onLogUpdate }) {
               <option value="VIP">VIP</option>
             </select>
             <input
-              className="form-control"
+              style={{ padding: "8px 10px", borderRadius: "var(--radius)", border: "1px solid var(--border)", background: "var(--bg-card)", color: "var(--text)", fontSize: "0.85rem" }}
               placeholder="Flat / Dept (optional)"
               value={form.flat_or_dept}
               onChange={(e) => setForm({ ...form, flat_or_dept: e.target.value })}
