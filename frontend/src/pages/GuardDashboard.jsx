@@ -74,6 +74,7 @@ export default function GuardDashboard() {
   const [pendingGateScans, setPendingGateScans] = useState([]);
   const [resolvingScanId, setResolvingScanId] = useState(null);
   const [activeTab, setActiveTab] = useState("scanner"); // "scanner", "passes", "logs"
+  const [insideRfidPasses, setInsideRfidPasses] = useState([]);
   const [visiblePassesCount, setVisiblePassesCount] = useState(10);
   const [visibleLogsCount, setVisibleLogsCount] = useState(10);
 
@@ -184,12 +185,28 @@ export default function GuardDashboard() {
         params.all_time = true;
       }
 
-      const [passesRes, logsRes] = await Promise.all([
+      const [passesRes, logsRes, rfidRes] = await Promise.all([
         API.get("/api/qr/today-passes", { params }),
         API.get("/api/qr/today-logs", { params }),
+        API.get("/api/rfid/tags").catch(() => ({ data: [] })),
       ]);
       setTodayPasses(passesRes.data);
       setTodayLogs(logsRes.data);
+      const rfidTags = Array.isArray(rfidRes?.data) ? rfidRes.data : [];
+      setInsideRfidPasses(
+        rfidTags
+          .filter((t) => (t.last_status || "").toLowerCase() === "inside")
+          .map((t) => ({
+            id: -t.id,
+            visitor_name: `${t.owner_name} (RFID: ${t.tag_uid})`,
+            vehicle_number: t.vehicle_number,
+            purpose: `Pre-Registered ${t.role_label || "RFID"}`,
+            status: "in_campus",
+            created_at: t.last_scanned_at || t.created_at,
+            expires_at: null,
+            resident: { full_name: t.owner_name, flat_number: t.flat_or_dept || "RFID Tag" },
+          }))
+      );
       setVisiblePassesCount(10);
       setVisibleLogsCount(10);
     } catch (err) {
@@ -506,7 +523,14 @@ export default function GuardDashboard() {
     }, 100);
   };
 
-  const filteredPasses = sortData(todayPasses.filter((p) => {
+  const combinedPasses = (() => {
+    if (statusFilter !== "in_campus" || insideRfidPasses.length === 0) return todayPasses;
+    const existingPlates = new Set(todayPasses.filter((p) => p.status === "in_campus").map((p) => (p.vehicle_number || "").toUpperCase()));
+    const extra = insideRfidPasses.filter((r) => !existingPlates.has((r.vehicle_number || "").toUpperCase()));
+    return [...todayPasses, ...extra];
+  })();
+
+  const filteredPasses = sortData(combinedPasses.filter((p) => {
     if (statusFilter !== "all" && p.status !== statusFilter) return false;
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase().trim();

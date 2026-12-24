@@ -208,6 +208,18 @@ export default function Login() {
                 <>
                   <span className="spinner"></span>Signing in...
                 </>
+              ) : signupData.role === "other" ? (
+                <div className="form-group">
+                  <label>
+                    Role / Description <span style={{ color: "var(--text-muted)", fontSize: "0.8rem", fontWeight: "normal" }}>(Optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={signupData.flat_number}
+                    onChange={(e) => setSignupData({ ...signupData, flat_number: e.target.value })}
+                    placeholder="e.g. Vendor, Alumni, Guest"
+                  />
+                </div>
               ) : (
                 "Sign In"
               )}
@@ -289,6 +301,9 @@ export default function Login() {
                   {showSignupPassword ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
                 </button>
               </div>
+              <small style={{ color: signupData.password && signupData.password.length < 6 ? "var(--danger, #dc2626)" : "var(--text-muted)", fontSize: "0.78rem", marginTop: "4px", display: "block" }}>
+                Password must be at least 6 characters. All fields marked * are required.
+              </small>
             </div>
 
             <div className="form-row">
@@ -306,6 +321,7 @@ export default function Login() {
                   <option value="faculty">Faculty</option>
                   <option value="guard">Security Guard</option>
                   <option value="camera">GateCam (Camera Node)</option>
+                  <option value="other">Other</option>
                 </select>
               </div>
               {signupData.role === "parent" || signupData.role === "resident" ? (
@@ -334,6 +350,18 @@ export default function Login() {
                     required
                   />
                 </div>
+              ) : signupData.role === "other" ? (
+                <div className="form-group">
+                  <label>
+                    Role / Description <span style={{ color: "var(--text-muted)", fontSize: "0.8rem", fontWeight: "normal" }}>(Optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={signupData.flat_number}
+                    onChange={(e) => setSignupData({ ...signupData, flat_number: e.target.value })}
+                    placeholder="e.g. Vendor, Alumni, Guest"
+                  />
+                </div>
               ) : (
                 <div className="form-group">
                   <label>
@@ -354,6 +382,18 @@ export default function Login() {
                 <>
                   <span className="spinner"></span>Requesting Account...
                 </>
+              ) : signupData.role === "other" ? (
+                <div className="form-group">
+                  <label>
+                    Role / Description <span style={{ color: "var(--text-muted)", fontSize: "0.8rem", fontWeight: "normal" }}>(Optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={signupData.flat_number}
+                    onChange={(e) => setSignupData({ ...signupData, flat_number: e.target.value })}
+                    placeholder="e.g. Vendor, Alumni, Guest"
+                  />
+                </div>
               ) : (
                 "Create Account & Request Approval"
               )}
