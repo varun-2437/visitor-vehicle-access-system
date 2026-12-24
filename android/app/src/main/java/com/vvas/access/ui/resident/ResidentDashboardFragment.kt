@@ -77,10 +77,6 @@ class ResidentDashboardFragment : Fragment() {
             }
             bottomSheet.show(parentFragmentManager, "CreatePassBottomSheet")
         }
-
-        binding.btnPermanentVehicle.setOnClickListener {
-            com.vvas.access.utils.PermanentVehicleDialog.show(requireContext(), viewLifecycleOwner.lifecycleScope)
-        }
     }
 
     private fun applyFilters() {

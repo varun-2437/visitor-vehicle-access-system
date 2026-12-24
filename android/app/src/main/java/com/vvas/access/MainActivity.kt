@@ -134,7 +134,7 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnTopPassword.setOnClickListener {
             binding.layoutExpandableOptions.visibility = View.GONE
-            PasswordChangeDialog.show(this, lifecycleScope)
+            replaceFragment(AccountProfileFragment())
         }
 
         binding.btnTopLogout.setOnClickListener {

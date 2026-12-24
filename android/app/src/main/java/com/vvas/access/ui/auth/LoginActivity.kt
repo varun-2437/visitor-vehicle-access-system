@@ -225,6 +225,13 @@ class LoginActivity : AppCompatActivity() {
             val etPassword = styledField("Password (min 6 chars) *", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
             val etFlat = styledField("Student Name / Roll No", android.text.InputType.TYPE_CLASS_TEXT)
 
+            val tvPasswordHint = android.widget.TextView(this).apply {
+                text = "Password must be at least 6 characters. All fields marked * are required."
+                textSize = 11f
+                setTextColor(android.graphics.Color.parseColor("#64748B"))
+                setPadding((2 * dp).toInt(), 0, 0, gap)
+            }
+
             val roleLabel = android.widget.TextView(this).apply {
                 text = "Account Role *"
                 textSize = 12f
@@ -239,7 +246,8 @@ class LoginActivity : AppCompatActivity() {
                 "Resident" to "resident",
                 "Faculty" to "faculty",
                 "Security Guard" to "guard",
-                "GateCam (Camera Node)" to "camera"
+                "GateCam (Camera Node)" to "camera",
+                "Other" to "other"
             )
             val spRole = android.widget.Spinner(this).apply {
                 adapter = android.widget.ArrayAdapter(
@@ -274,6 +282,10 @@ class LoginActivity : AppCompatActivity() {
                             etFlat.visibility = View.VISIBLE
                             etFlat.hint = "Flat / Unit Number *"
                         }
+                        "other" -> {
+                            etFlat.visibility = View.VISIBLE
+                            etFlat.hint = "Role / Description (optional)"
+                        }
                         else -> {
                             etFlat.visibility = View.GONE
                         }
@@ -286,6 +298,7 @@ class LoginActivity : AppCompatActivity() {
             container.addView(etUsername)
             container.addView(etEmail)
             container.addView(etPassword)
+            container.addView(tvPasswordHint)
             container.addView(roleLabel)
             container.addView(spRole)
             container.addView(etFlat)
@@ -297,7 +310,15 @@ class LoginActivity : AppCompatActivity() {
                 .setTitle("Create New Account")
                 .setView(container)
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Create Account") { _, _ ->
+                .setPositiveButton("Create Account", null)
+                .create()
+
+            dialog.setOnShowListener {
+                dialog.window?.setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
+                    setColor(android.graphics.Color.WHITE)
+                    cornerRadius = 18 * dp
+                })
+                dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                     val fullName = etFullName.text.toString().trim()
                     val username = etUsername.text.toString().trim()
                     val email = etEmail.text.toString().trim()
@@ -305,15 +326,20 @@ class LoginActivity : AppCompatActivity() {
                     val role = roleEntries[spRole.selectedItemPosition].second
                     val flat = etFlat.text.toString().trim().ifEmpty { null }
 
-                    if (fullName.isEmpty() || username.isEmpty() || email.isEmpty() || password.length < 6) {
-                        Toast.makeText(
-                            this,
-                            "Please fill all required fields (password min 6 chars)",
-                            Toast.LENGTH_LONG
-                        ).show()
-                        return@setPositiveButton
+                    var hasError = false
+                    if (fullName.isEmpty()) { etFullName.error = "Full name is required"; hasError = true }
+                    if (username.isEmpty()) { etUsername.error = "Username is required"; hasError = true }
+                    if (email.isEmpty()) { etEmail.error = "Email is required"; hasError = true }
+                    if (password.length < 6) {
+                        etPassword.error = "Min 6 characters required"
+                        tvPasswordHint.setTextColor(android.graphics.Color.parseColor("#DC2626"))
+                        hasError = true
+                    } else {
+                        tvPasswordHint.setTextColor(android.graphics.Color.parseColor("#64748B"))
                     }
+                    if (hasError) return@setOnClickListener
 
+                    dialog.dismiss()
                     lifecycleScope.launch {
                         try {
                             ApiClient.getService(this@LoginActivity).register(
@@ -342,13 +368,6 @@ class LoginActivity : AppCompatActivity() {
                         }
                     }
                 }
-                .create()
-
-            dialog.setOnShowListener {
-                dialog.window?.setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
-                    setColor(android.graphics.Color.WHITE)
-                    cornerRadius = 18 * dp
-                })
                 dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
                     .setTextColor(androidx.core.content.ContextCompat.getColor(this@LoginActivity, com.vvas.access.R.color.primary_crimson))
                 dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)

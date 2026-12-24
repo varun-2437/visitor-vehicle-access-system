@@ -236,15 +236,15 @@
                 <ImageView
                     android:layout_width="14dp"
                     android:layout_height="14dp"
-                    android:contentDescription="Password"
-                    android:src="@drawable/ic_lock" />
+                    android:contentDescription="Account"
+                    android:src="@drawable/ic_person" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="4dp"
                     android:singleLine="true"
-                    android:text="Pass"
+                    android:text="Account"
                     android:textColor="@color/white"
                     android:textSize="10sp"
                     android:textStyle="bold" />

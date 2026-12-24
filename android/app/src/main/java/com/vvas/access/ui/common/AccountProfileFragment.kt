@@ -34,10 +34,19 @@ class AccountProfileFragment : Fragment() {
         binding.tvProfileFullName.text = user?.fullName ?: user?.username ?: "User"
         binding.tvProfileUsername.text = "@${user?.username ?: "—"} • ${user?.role?.uppercase() ?: "USER"}"
         binding.tvProfileEmail.text = "Email: ${user?.email ?: "—"}"
-        binding.tvProfileFlat.text = "Unit / Flat: ${user?.flatNumber?.takeIf { it.isNotBlank() } ?: "Campus Gate / Staff"}"
-        val url = session.serverUrl
-        val halfLen = (url.length / 2).coerceAtLeast(8)
-        binding.tvProfileEndpoint.text = "Connected Server: ${url.take(halfLen)}••••"
+        val role = user?.role?.lowercase() ?: ""
+        val unitLabel = if (role == "faculty") "Dept / Cabin" else if (role == "parent" || role == "student") "Student / Roll No" else "Unit / Flat"
+        binding.tvProfileFlat.text = "$unitLabel: ${user?.flatNumber?.takeIf { it.isNotBlank() } ?: "Campus Gate / Staff"}"
+        binding.tvProfileEndpoint.visibility = View.GONE
+
+        if (role in listOf("parent", "faculty", "student", "resident")) {
+            binding.btnProfilePermanentVehicle.visibility = View.VISIBLE
+            binding.btnProfilePermanentVehicle.setOnClickListener {
+                com.vvas.access.utils.PermanentVehicleDialog.show(requireContext(), viewLifecycleOwner.lifecycleScope)
+            }
+        } else {
+            binding.btnProfilePermanentVehicle.visibility = View.GONE
+        }
 
         binding.btnProfileChangePassword.setOnClickListener {
             PasswordChangeDialog.show(requireContext(), viewLifecycleOwner.lifecycleScope)

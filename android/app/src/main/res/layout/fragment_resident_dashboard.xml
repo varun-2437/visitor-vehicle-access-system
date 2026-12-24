@@ -53,20 +53,6 @@
                 android:textSize="14sp"
                 android:textStyle="bold"
                 app:cornerRadius="10dp" />
-
-            <!-- Separate Permanent Vehicle Registration Button -->
-            <Button
-                android:id="@+id/btnPermanentVehicle"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:layout_marginTop="8dp"
-                android:text="Permanent Vehicle Registration"
-                android:textColor="@color/primary_crimson"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                app:cornerRadius="10dp"
-                app:strokeColor="@color/primary_crimson" />
         </LinearLayout>
     </androidx.cardview.widget.CardView>
 

@@ -72,7 +72,7 @@
                 android:layout_width="220dp"
                 android:layout_height="220dp"
                 android:layout_gravity="center"
-                android:background="@drawable/bg_status_pill_bar" />
+                android:background="@drawable/bg_qr_scanner_frame" />
 
             <TextView
                 android:id="@+id/tvQrScanHint"

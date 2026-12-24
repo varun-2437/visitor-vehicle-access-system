@@ -50,17 +50,84 @@ object RfidRegistryDialog {
                 return@launch
             }
 
-            val items = tags.map { t ->
-                val state = if (t.isActive) "ACCESS ACTIVE" else "ACCESS REMOVED"
-                val loc = t.lastStatus.uppercase()
-                "${t.tagUid} • ${t.vehicleNumber}\n${t.ownerName} (${t.roleLabel}) — $state • $loc"
-            }.toTypedArray()
+            val dp = context.resources.displayMetrics.density
+            val scroll = android.widget.ScrollView(context).apply {
+                setBackgroundColor(android.graphics.Color.WHITE)
+            }
+            val listContainer = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding((16 * dp).toInt(), (8 * dp).toInt(), (16 * dp).toInt(), (8 * dp).toInt())
+            }
+            var dialogRef: androidx.appcompat.app.AlertDialog? = null
 
-            val builder = MaterialAlertDialogBuilder(context)
-                .setTitle("RFID Registry (${tags.size})")
-                .setItems(items) { _, idx ->
-                    showTagActions(context, scope, tags[idx], canManage, onUpdated)
+            tags.forEach { t ->
+                val card = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding((14 * dp).toInt(), (12 * dp).toInt(), (14 * dp).toInt(), (12 * dp).toInt())
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(android.graphics.Color.parseColor("#F8FAFC"))
+                        setStroke((1 * dp).toInt(), android.graphics.Color.parseColor("#E2E8F0"))
+                        cornerRadius = 12 * dp
+                    }
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = (10 * dp).toInt() }
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        dialogRef?.dismiss()
+                        showTagActions(context, scope, t, canManage, onUpdated)
+                    }
                 }
+
+                val topRow = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                }
+                val tvPlate = android.widget.TextView(context).apply {
+                    text = t.vehicleNumber
+                    textSize = 15f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTextColor(android.graphics.Color.parseColor("#0F172A"))
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                val tvAccess = android.widget.TextView(context).apply {
+                    text = if (t.isActive) "ACTIVE" else "REVOKED"
+                    textSize = 10f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTextColor(android.graphics.Color.parseColor(if (t.isActive) "#047857" else "#B91C1C"))
+                    setPadding((8 * dp).toInt(), (3 * dp).toInt(), (8 * dp).toInt(), (3 * dp).toInt())
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(android.graphics.Color.parseColor(if (t.isActive) "#D1FAE5" else "#FEE2E2"))
+                        cornerRadius = 99 * dp
+                    }
+                }
+                topRow.addView(tvPlate)
+                topRow.addView(tvAccess)
+
+                val tvOwner = android.widget.TextView(context).apply {
+                    text = "${t.ownerName} • ${t.roleLabel}"
+                    textSize = 13f
+                    setTextColor(android.graphics.Color.parseColor("#334155"))
+                    setPadding(0, (4 * dp).toInt(), 0, (2 * dp).toInt())
+                }
+                val tvMeta = android.widget.TextView(context).apply {
+                    text = "UID: ${t.tagUid}  •  Status: ${t.lastStatus.uppercase()}"
+                    textSize = 11f
+                    setTextColor(android.graphics.Color.parseColor("#64748B"))
+                }
+
+                card.addView(topRow)
+                card.addView(tvOwner)
+                card.addView(tvMeta)
+                listContainer.addView(card)
+            }
+            scroll.addView(listContainer)
+
+            val builder = MaterialAlertDialogBuilder(context, com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog)
+                .setTitle("RFID Registry (${tags.size})")
+                .setView(scroll)
                 .setNegativeButton("Close", null)
 
             if (canManage) {
@@ -71,7 +138,18 @@ object RfidRegistryDialog {
                     showHardwareMenu(context, scope, canManage, onUpdated)
                 }
             }
-            builder.show()
+            val dlg = builder.create()
+            dialogRef = dlg
+            dlg.setOnShowListener {
+                dlg.window?.setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
+                    setColor(android.graphics.Color.WHITE)
+                    cornerRadius = 18 * dp
+                })
+                dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(ContextCompat.getColor(context, R.color.primary_crimson))
+                dlg.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(android.graphics.Color.parseColor("#475569"))
+                dlg.getButton(android.app.AlertDialog.BUTTON_NEUTRAL)?.setTextColor(android.graphics.Color.parseColor("#334155"))
+            }
+            dlg.show()
         }
     }
 
