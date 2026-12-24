@@ -153,6 +153,27 @@ object RfidRegistryDialog {
         }
     }
 
+    fun openHardwareMenu(
+        context: Context,
+        scope: LifecycleCoroutineScope,
+        canManage: Boolean,
+        onUpdated: (() -> Unit)?
+    ) = showHardwareMenu(context, scope, canManage, onUpdated)
+
+    fun openTagActions(
+        context: Context,
+        scope: LifecycleCoroutineScope,
+        tag: RfidTag,
+        canManage: Boolean,
+        onUpdated: (() -> Unit)?
+    ) = showTagActions(context, scope, tag, canManage, onUpdated)
+
+    fun openRegisterDialog(
+        context: Context,
+        scope: LifecycleCoroutineScope,
+        onUpdated: (() -> Unit)?
+    ) = showRegisterDialog(context, scope, null, null, onUpdated)
+
     private fun showHardwareMenu(
         context: Context,
         scope: LifecycleCoroutineScope,

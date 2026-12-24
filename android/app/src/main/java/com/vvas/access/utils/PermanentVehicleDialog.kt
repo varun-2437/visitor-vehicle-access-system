@@ -220,6 +220,8 @@ object PermanentVehicleDialog {
                                         put("p_validity_months", months)
                                         if (unit != null) put("p_student_or_dept", unit) else put("p_student_or_dept", JSONObject.NULL)
                                         if (rfid != null) put("p_rfid_tag_uid", rfid) else put("p_rfid_tag_uid", JSONObject.NULL)
+                                        put("p_driver_license_number", license)
+                                        put("p_rc_book_number", rcBook)
                                     }
                                 )
                             }
@@ -242,6 +244,8 @@ object PermanentVehicleDialog {
                         val obj = JSONObject(raw)
                         etPlate.setText(obj.optString("vehicle_number", ""))
                         etUnit.setText(obj.optString("student_or_dept", user.flatNumber ?: ""))
+                        etLicense.setText(obj.optString("driver_license_number", ""))
+                        etRcBook.setText(obj.optString("rc_book_number", ""))
                         etRfid.setText(obj.optString("rfid_tag_uid", ""))
                         val m = obj.optInt("validity_months", 12)
                         val idx = validityMonths.indexOf(m)

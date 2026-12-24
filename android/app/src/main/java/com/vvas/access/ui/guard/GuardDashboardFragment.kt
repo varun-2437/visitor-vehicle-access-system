@@ -35,6 +35,7 @@ class GuardDashboardFragment : Fragment() {
 
     private var allPasses: List<VisitorPass> = emptyList()
     private var allLogs: List<AccessLog> = emptyList()
+    private var insideRfidAsPasses: List<VisitorPass> = emptyList()
     private var showingLogsTab = false
 
     override fun onCreateView(
@@ -133,7 +134,15 @@ class GuardDashboardFragment : Fragment() {
     private fun applyFilters() {
         if (_binding == null) return
 
-        val filteredPasses = filterController.filterPasses(allPasses)
+        val filteredPasses = filterController.filterPasses(allPasses).toMutableList()
+        if (filterController.statusFilter == "in_campus" && insideRfidAsPasses.isNotEmpty()) {
+            val existingPlates = filteredPasses.mapNotNull { it.vehicleNumber?.uppercase() }.toSet()
+            insideRfidAsPasses.forEach { rfidPass ->
+                if (rfidPass.vehicleNumber?.uppercase() !in existingPlates) {
+                    filteredPasses.add(rfidPass)
+                }
+            }
+        }
         val filteredLogs = filterController.filterLogs(allLogs)
 
         passesAdapter.submitList(filteredPasses)
@@ -158,6 +167,7 @@ class GuardDashboardFragment : Fragment() {
                     val statsResult = async { runCatching { api.getStats() } }
                     val passesResult = async { runCatching { api.getTodayPasses(allTime = true) } }
                     val logsResult = async { runCatching { api.getTodayLogs(allTime = true) } }
+                    val rfidResult = async { runCatching { api.getRfidTags() } }
 
                     statsResult.await().onSuccess { stats ->
                         if (_binding != null) {
@@ -182,6 +192,24 @@ class GuardDashboardFragment : Fragment() {
                         context?.let {
                             Toast.makeText(it, "Failed to fetch logs: ${err.localizedMessage}", Toast.LENGTH_SHORT).show()
                         }
+                    }
+
+                    rfidResult.await().onSuccess { tags ->
+                        insideRfidAsPasses = tags
+                            .filter { it.lastStatus.equals("inside", ignoreCase = true) }
+                            .map { t ->
+                                VisitorPass(
+                                    id = -t.id,
+                                    visitorName = "${t.ownerName} (RFID: ${t.tagUid})",
+                                    vehicleNumber = t.vehicleNumber,
+                                    purpose = "Pre-Registered ${t.roleLabel}",
+                                    status = "in_campus",
+                                    qrToken = "RFID-${t.tagUid}",
+                                    qrImagePath = null,
+                                    createdAt = t.lastScannedAt ?: "",
+                                    expiresAt = ""
+                                )
+                            }
                     }
                 }
                 applyFilters()

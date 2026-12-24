@@ -102,11 +102,7 @@ class MainActivity : AppCompatActivity() {
             binding.btnTopRfid.visibility = View.VISIBLE
             binding.btnTopRfid.setOnClickListener {
                 binding.layoutExpandableOptions.visibility = View.GONE
-                com.vvas.access.utils.RfidRegistryDialog.show(
-                    this,
-                    lifecycleScope,
-                    canManage = (role == "admin")
-                )
+                replaceFragment(com.vvas.access.ui.common.RfidRegistryFragment())
             }
             binding.btnTopCamera.visibility = View.VISIBLE
             binding.btnTopCamera.setOnClickListener {
@@ -124,6 +120,8 @@ class MainActivity : AppCompatActivity() {
                 binding.layoutExpandableOptions.visibility = View.GONE
                 if (role == "camera") {
                     binding.bottomNav.selectedItemId = R.id.nav_gate_qr_scanner
+                } else if (role == "guard") {
+                    binding.bottomNav.selectedItemId = R.id.nav_guard_gate_check
                 } else {
                     replaceFragment(com.vvas.access.ui.camera.GateQrScannerFragment())
                 }
@@ -189,7 +187,7 @@ class MainActivity : AppCompatActivity() {
                     true
                 }
                 R.id.nav_guard_gate_check -> {
-                    replaceFragment(GuardGateCheckFragment())
+                    replaceFragment(com.vvas.access.ui.camera.GateQrScannerFragment())
                     true
                 }
                 R.id.nav_resident_passes -> {

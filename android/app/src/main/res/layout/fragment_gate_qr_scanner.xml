@@ -7,48 +7,6 @@
     android:orientation="vertical"
     android:padding="16dp">
 
-    <!-- Header -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingBottom="12dp">
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Gate QR Scanner"
-                android:textColor="@color/text_primary"
-                android:textSize="18sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Scans visitor QR &amp; sends pass to Guard Web for approval"
-                android:textColor="@color/text_secondary"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <Button
-            android:id="@+id/btnQrFlipCamera"
-            style="@style/Widget.Material3.Button.OutlinedButton"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:paddingHorizontal="12dp"
-            android:text="Flip"
-            android:textSize="12sp" />
-    </LinearLayout>
-
     <!-- Camera Preview Card -->
     <androidx.cardview.widget.CardView
         android:layout_width="match_parent"
@@ -66,6 +24,27 @@
                 android:id="@+id/qrPreviewView"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
+
+            <!-- Compact Flip Camera Pill inside Viewfinder -->
+            <TextView
+                android:id="@+id/btnQrFlipCamera"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|end"
+                android:layout_margin="12dp"
+                android:background="#B30F172A"
+                android:clickable="true"
+                android:drawablePadding="4dp"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="5dp"
+                android:text="Flip"
+                android:textColor="@color/white"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                app:drawableStartCompat="@drawable/ic_cameraswitch"
+                app:drawableTint="@color/white" />
 
             <!-- Center Target Frame -->
             <View

@@ -365,6 +365,9 @@ async function routeToSupabase(config) {
       p_validity_months: parseInt(body.validity_months || 12, 10),
       p_student_or_dept: body.student_or_dept || null,
       p_rfid_tag_uid: body.rfid_tag_uid || null,
+      p_driver_license_number: body.driver_license_number || null,
+      p_rc_book_number: body.rc_book_number || null,
+      p_plate_image_url: body.plate_image_url || null,
     });
   }
   const verifyPermMatch = url.match(/^\/api\/permanent-vehicles\/(\d+)\/verify$/);

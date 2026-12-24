@@ -141,6 +141,7 @@ export default function PermanentVehiclesPanel({ isAdmin = false, onChanged, set
                 <th>Role</th>
                 <th>Owner</th>
                 <th>Student / Dept</th>
+                <th>DL / RC / Plate</th>
                 <th>RFID Fallback</th>
                 <th>Validity</th>
                 <th>Verification</th>
@@ -162,6 +163,27 @@ export default function PermanentVehiclesPanel({ isAdmin = false, onChanged, set
                   </td>
                   <td>{row.owner_name}</td>
                   <td>{row.student_or_dept || row.flat_number || "—"}</td>
+                  <td style={{ fontSize: "0.78rem", lineHeight: 1.35 }}>
+                    <div><strong>DL:</strong> {row.driver_license_number || "—"}</div>
+                    <div><strong>RC:</strong> {row.rc_book_number || "—"}</div>
+                    {row.plate_image_url ? (
+                      <a
+                        href={row.plate_image_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={{ color: "var(--primary)", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: "4px", marginTop: "2px" }}
+                      >
+                        <img
+                          src={row.plate_image_url}
+                          alt="Plate"
+                          style={{ width: "36px", height: "22px", objectFit: "cover", borderRadius: "4px", border: "1px solid var(--border)" }}
+                        />
+                        View
+                      </a>
+                    ) : (
+                      <span style={{ color: "var(--text-muted)" }}>No photo</span>
+                    )}
+                  </td>
                   <td>{row.rfid_tag_uid || <span style={{ color: "var(--text-muted)" }}>—</span>}</td>
                   <td style={{ fontSize: "0.82rem" }}>
                     {row.validity_months} mo<br />
