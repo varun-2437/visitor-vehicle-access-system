@@ -220,30 +220,70 @@ def run_anpr_inference(
         plate_reader_url = os.getenv("PLATE_READER_URL", "http://127.0.0.1:7860/api/v1/plates")
         if plate_reader_url and allow_slow_ocr:
             try:
+                import json as _json
                 import requests as _requests
-                pr_resp = _requests.post(
-                    plate_reader_url,
-                    files={"photo": ("snapshot.jpg", image_bytes, "image/jpeg")},
-                    data={"mode": "photo" if allow_slow_ocr else "camera"},
-                    timeout=(2, 30),
-                )
-                if pr_resp.ok:
-                    pr_data = pr_resp.json()
-                    cands = pr_data.get("plates") or []
-                    if cands:
-                        conf_map = pr_data.get("confidence") or {}
-                        cand_plate = max(cands, key=lambda p: float(conf_map.get(p, 0)))
-                        cand_conf = float(conf_map.get(cand_plate, 0)) / 100.0
+
+                if ".hf.space" in plate_reader_url:
+                    hf_base = plate_reader_url.split("/api/")[0].rstrip("/")
+                    up_resp = _requests.post(
+                        f"{hf_base}/gradio_api/upload",
+                        files={"files": ("snapshot.jpg", image_bytes, "image/jpeg")},
+                        timeout=(5, 25),
+                    )
+                    up_resp.raise_for_status()
+                    up_path = up_resp.json()[0]
+                    call_resp = _requests.post(
+                        f"{hf_base}/gradio_api/call/infer_plate_gradio",
+                        json={"data": [{"path": up_path}]},
+                        timeout=(5, 25),
+                    )
+                    call_resp.raise_for_status()
+                    event_id = call_resp.json()["event_id"]
+                    sse_resp = _requests.get(
+                        f"{hf_base}/gradio_api/call/infer_plate_gradio/{event_id}",
+                        timeout=(5, 45),
+                    )
+                    sse_resp.raise_for_status()
+                    hf_plates = []
+                    for line in sse_resp.text.splitlines():
+                        if line.startswith("data:"):
+                            payload = _json.loads(line[5:].strip())
+                            if isinstance(payload, list) and payload and isinstance(payload[0], dict):
+                                hf_plates = payload[0].get("plates") or []
+                    if hf_plates:
+                        best = max(hf_plates, key=lambda p: float(p.get("confidence", 0)))
                         return {
-                            "plate": cand_plate,
-                            "confidence": cand_conf,
+                            "plate": best.get("number"),
+                            "confidence": float(best.get("confidence", 0)) / 100.0,
                             "processing_time_ms": round((time.time() - start_time) * 1000, 2),
                             "model_name": "Plate Reader (YOLO11l + TrOCR)",
                             "preview_base64": None,
                             "success": True,
                         }
                 else:
-                    error_detail = f"Plate Reader service returned HTTP {pr_resp.status_code}."
+                    pr_resp = _requests.post(
+                        plate_reader_url,
+                        files={"photo": ("snapshot.jpg", image_bytes, "image/jpeg")},
+                        data={"mode": "photo" if allow_slow_ocr else "camera"},
+                        timeout=(2, 30),
+                    )
+                    if pr_resp.ok:
+                        pr_data = pr_resp.json()
+                        cands = pr_data.get("plates") or []
+                        if cands:
+                            conf_map = pr_data.get("confidence") or {}
+                            cand_plate = max(cands, key=lambda p: float(conf_map.get(p, 0)))
+                            cand_conf = float(conf_map.get(cand_plate, 0)) / 100.0
+                            return {
+                                "plate": cand_plate,
+                                "confidence": cand_conf,
+                                "processing_time_ms": round((time.time() - start_time) * 1000, 2),
+                                "model_name": "Plate Reader (YOLO11l + TrOCR)",
+                                "preview_base64": None,
+                                "success": True,
+                            }
+                    else:
+                        error_detail = f"Plate Reader service returned HTTP {pr_resp.status_code}."
             except Exception as e:
                 print(f"[Plate Reader Service Note]: {e}")
                 error_detail = (

@@ -1,5 +1,5 @@
 """Download the pretrained detector and OCR files into models/."""
-from hashlib import file_digest
+import hashlib
 from pathlib import Path
 from shutil import copyfileobj
 from tempfile import NamedTemporaryFile
@@ -19,8 +19,11 @@ DETECTOR_SHA256 = "f3d25e066e4ff41c64c2bcbf4fd35fa85abaad5a37769b61c804de8f3291f
 def verified_detector(path):
     if not path.is_file():
         return False
+    h = hashlib.sha256()
     with path.open("rb") as weights:
-        return file_digest(weights, "sha256").hexdigest() == DETECTOR_SHA256
+        for chunk in iter(lambda: weights.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest() == DETECTOR_SHA256
 
 
 def download_detector():
