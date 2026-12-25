@@ -359,7 +359,7 @@ export default function ANPRScannerSegment({
       if (image_base64) formData.append("image_base64", image_base64);
       if (mock_plate) formData.append("mock_plate", mock_plate);
 
-      const res = await API.post("/api/anpr/detect-plate", formData);
+      const res = await API.post("/api/anpr/detect-plate", formData, { timeout: 90000 });
       if (!res.data.success || !res.data.detected_plate) {
         setError(res.data.message || "No vehicle license plate detected. Please provide a clear, well-lit snapshot.");
         setToast?.({

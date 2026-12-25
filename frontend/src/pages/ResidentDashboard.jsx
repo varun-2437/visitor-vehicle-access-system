@@ -66,6 +66,7 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
       fd.append("file", file);
       const res = await API.post("/api/anpr/detect-plate", fd, {
         headers: { "Content-Type": "multipart/form-data" },
+        timeout: 90000,
       });
       if (res.data?.success && res.data?.detected_plate) {
         const plate = res.data.detected_plate.toUpperCase();

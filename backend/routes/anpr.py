@@ -277,7 +277,7 @@ def run_anpr_inference(
                         plate_reader_url,
                         files={"photo": ("snapshot.jpg", image_bytes, "image/jpeg")},
                         data={"mode": "photo" if allow_slow_ocr else "camera"},
-                        timeout=(2, 30),
+                        timeout=(5, 90),
                     )
                     if pr_resp.ok:
                         pr_data = pr_resp.json()
