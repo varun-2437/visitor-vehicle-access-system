@@ -23,6 +23,10 @@ class SessionManager(context: Context) {
     var cameraServerUrl: String
         get() {
             var url = prefs.getString(KEY_CAMERA_SERVER_URL, DEFAULT_CAMERA_SERVER_URL) ?: DEFAULT_CAMERA_SERVER_URL
+            if (url.startsWith("http://10.") || url.startsWith("http://192.168.") || url.startsWith("http://172.")) {
+                url = DEFAULT_CAMERA_SERVER_URL
+                prefs.edit().putString(KEY_CAMERA_SERVER_URL, url).apply()
+            }
             if (!url.startsWith("http://") && !url.startsWith("https://")) {
                 url = "http://$url"
             }

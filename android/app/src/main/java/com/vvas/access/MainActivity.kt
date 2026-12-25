@@ -61,25 +61,47 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val dp = resources.displayMetrics.density
+                val box = android.widget.LinearLayout(this@MainActivity).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                    setPadding((22 * dp).toInt(), (20 * dp).toInt(), (22 * dp).toInt(), (6 * dp).toInt())
+                }
+                val tvTitle = android.widget.TextView(this@MainActivity).apply {
+                    text = "Exit VVAS?"
+                    textSize = 17f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTextColor(android.graphics.Color.parseColor("#0F172A"))
+                }
+                val tvMsg = android.widget.TextView(this@MainActivity).apply {
+                    text = "Are you sure you want to close the app?"
+                    textSize = 13.5f
+                    setTextColor(android.graphics.Color.parseColor("#475569"))
+                    setPadding(0, (6 * dp).toInt(), 0, 0)
+                }
+                box.addView(tvTitle)
+                box.addView(tvMsg)
+
                 val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(
                     this@MainActivity,
                     com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog
                 )
-                    .setTitle("Exit App?")
-                    .setMessage("Do you want to exit VVAS?")
+                    .setView(box)
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Exit") { _, _ -> finish() }
                     .create()
                 dlg.setOnShowListener {
                     dlg.window?.setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
                         setColor(android.graphics.Color.WHITE)
-                        cornerRadius = 18 * dp
+                        setStroke((1 * dp).toInt(), android.graphics.Color.parseColor("#E2E8F0"))
+                        cornerRadius = 16 * dp
                     })
-                    dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(
-                        ContextCompat.getColor(this@MainActivity, R.color.primary_crimson)
-                    )
+                    val maxW = (resources.displayMetrics.widthPixels * 0.80).toInt()
+                    dlg.window?.setLayout(maxW, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+                    dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.apply {
+                        setTextColor(ContextCompat.getColor(this@MainActivity, R.color.primary_crimson))
+                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    }
                     dlg.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(
-                        android.graphics.Color.parseColor("#475569")
+                        android.graphics.Color.parseColor("#64748B")
                     )
                 }
                 dlg.show()

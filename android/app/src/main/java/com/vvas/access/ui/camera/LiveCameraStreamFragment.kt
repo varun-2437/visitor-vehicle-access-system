@@ -134,36 +134,6 @@ class LiveCameraStreamFragment : Fragment() {
             }
             bindCameraUseCases()
         }
-
-        val openCamServerConfig = View.OnClickListener {
-            val session = com.vvas.access.data.storage.SessionManager(requireContext())
-            val dp = resources.displayMetrics.density
-            val pad = (18 * dp).toInt()
-            val container = android.widget.LinearLayout(requireContext()).apply {
-                orientation = android.widget.LinearLayout.VERTICAL
-                setPadding(pad, pad / 2, pad, 0)
-            }
-            val etUrl = android.widget.EditText(requireContext()).apply {
-                setText(session.cameraServerUrl)
-                hint = "https://..."
-                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-                setBackgroundResource(com.vvas.access.R.drawable.bg_input_field)
-                setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (10 * dp).toInt())
-            }
-            container.addView(etUrl)
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
-                .setTitle("ANPR Camera Server IP (LAN)")
-                .setMessage("Enter your laptop's FastAPI LAN URL (Option A) for live video & ANPR:")
-                .setView(container)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Save") { _, _ ->
-                    session.cameraServerUrl = etUrl.text.toString()
-                    Toast.makeText(requireContext(), "Camera server set to ${session.cameraServerUrl}", Toast.LENGTH_SHORT).show()
-                }
-                .show()
-        }
-        binding.tvStreamStatusPill.setOnClickListener(openCamServerConfig)
-        binding.tvStreamSubInfo.setOnClickListener(openCamServerConfig)
     }
 
     private fun checkCameraPermission() {
