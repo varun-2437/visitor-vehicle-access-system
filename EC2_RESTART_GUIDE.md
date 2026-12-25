@@ -14,14 +14,10 @@ This guide explains what to do whenever you **Stop (pause)** and **Start (restar
 
 ## 2. Restarting the EC2 VM
 1. In **EC2 → Instances**, select **`i-0fac13d8767b1bb57 (VVAS)`** and click **Instance state → Start instance**.
-2. Wait ~30 seconds until **Instance state** is **Running**, and copy the new **Public IPv4 address** (unless you attached an Elastic IP).
-3. Click **Connect → EC2 Instance Connect → Connect** and run:
-   ```bash
-   cd ~/visitor-vehicle-access-system/plate-reader
-   sudo PLATE_READER_HOST=0.0.0.0 PORT=80 nohup .venv/bin/python app.py > ~/plate-reader.log 2>&1 &
-   sleep 3 && curl -sI http://localhost | head -n 5
-   ```
-   You should see `HTTP/1.1 200 OK`.
+2. Wait ~30–45 seconds until **Instance state** is **Running**. The **`vvas-plate-reader.service`** systemd unit starts automatically on boot (no manual SSH start needed).
+3. Copy the **Public IPv4 address** shown on the instance summary.
+   - If it changed, update `PLATE_READER_URL` in Railway (Section 3 below).
+   - Quick check from anywhere: `curl -sI http://<NEW_PUBLIC_IP>` should return `HTTP/1.1 200 OK`.
 
 ---
 
@@ -37,9 +33,13 @@ This guide explains what to do whenever you **Stop (pause)** and **Start (restar
 ---
 
 ## 4. Quick Health Check & Logs (optional)
+- Check `systemd` service status on EC2:
+  ```bash
+  sudo systemctl status vvas-plate-reader --no-pager
+  ```
 - View live EC2 server logs:
   ```bash
-  tail -n 50 -f ~/plate-reader.log
+  sudo journalctl -u vvas-plate-reader -f
   ```
 - Test a sample plate directly on EC2:
   ```bash
