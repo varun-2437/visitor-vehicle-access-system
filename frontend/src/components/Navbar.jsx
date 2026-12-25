@@ -44,7 +44,7 @@ export default function Navbar() {
         setBackendActive(res.ok);
         if (res.ok) {
           const data = await res.json().catch(() => ({}));
-          if (data.plate_reader_configured) {
+          if (data.plate_reader_reachable) {
             setAnprActive(true);
           } else {
             // Check local plate-reader fallback if running on Mac/LAN

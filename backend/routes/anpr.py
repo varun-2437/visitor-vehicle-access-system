@@ -216,102 +216,27 @@ def run_anpr_inference(
         model_name = "Simulator / Manual Override"
 
     elif image_bytes and len(image_bytes) > 0:
-        # ── Tier 0: Plate Reader HTTP Service (YOLO11l + TrOCR on :7860, snapshot-only) ──
-        plate_reader_url = os.getenv("PLATE_READER_URL", "http://127.0.0.1:7860/api/v1/plates")
-        if plate_reader_url and allow_slow_ocr:
-            try:
-                import json as _json
-                import requests as _requests
+        # ── Tier 0: Plate Reader HTTP Service (EC2 / HF ZeroGPU / Mac Tunnel with auto-failover) ──
+        if allow_slow_ocr:
+            send_bytes = _downscale_for_anpr(image_bytes, max_dim=1280)
+            endpoints = []
+            primary = os.getenv("PLATE_READER_URL", "http://127.0.0.1:7860/api/v1/plates").strip()
+            fallback = os.getenv("PLATE_READER_FALLBACK_URL", "").strip()
+            for ep in (primary, fallback):
+                if ep and ep not in endpoints:
+                    endpoints.append(ep)
 
-                if ".hf.space" in plate_reader_url:
-                    hf_base = plate_reader_url.split("/api/")[0].rstrip("/")
-                    up_resp = _requests.post(
-                        f"{hf_base}/gradio_api/upload",
-                        files={"files": ("snapshot.jpg", image_bytes, "image/jpeg")},
-                        timeout=(5, 25),
+            for ep in endpoints:
+                try:
+                    plate_res = _invoke_plate_reader(ep, send_bytes, allow_slow_ocr, start_time)
+                    if plate_res:
+                        return plate_res
+                except Exception as e:
+                    print(f"[Plate Reader Service Note] ({ep}): {e}")
+                    error_detail = (
+                        f"Plate Reader ML service error at {ep}. "
+                        "Ensure EC2 / Plate Reader service is running."
                     )
-                    up_resp.raise_for_status()
-                    up_path = up_resp.json()[0]
-                    call_resp = _requests.post(
-                        f"{hf_base}/gradio_api/call/infer_plate_gradio",
-                        json={"data": [{"path": up_path}]},
-                        timeout=(5, 25),
-                    )
-                    call_resp.raise_for_status()
-                    event_id = call_resp.json()["event_id"]
-                    sse_resp = _requests.get(
-                        f"{hf_base}/gradio_api/call/infer_plate_gradio/{event_id}",
-                        timeout=(5, 45),
-                    )
-                    sse_resp.raise_for_status()
-                    hf_plates = []
-                    for line in sse_resp.text.splitlines():
-                        if line.startswith("data:"):
-                            payload = _json.loads(line[5:].strip())
-                            if isinstance(payload, list) and payload and isinstance(payload[0], dict):
-                                hf_plates = payload[0].get("plates") or []
-                    if hf_plates:
-                        best = max(hf_plates, key=lambda p: float(p.get("confidence", 0)))
-                        plate_num = best.get("number")
-                        conf_pct = float(best.get("confidence", 0))
-                        crop_uri = best.get("crop") or f"data:image/jpeg;base64,{base64.b64encode(image_bytes).decode('ascii')}"
-                        try:
-                            _supabase_rpc("vvas_save_anpr_sample", {
-                                "p_plate_number": plate_num,
-                                "p_confidence": conf_pct,
-                                "p_image_data": crop_uri,
-                                "p_source": "hf_space",
-                            })
-                        except Exception:
-                            pass
-                        return {
-                            "plate": plate_num,
-                            "confidence": conf_pct / 100.0,
-                            "processing_time_ms": round((time.time() - start_time) * 1000, 2),
-                            "model_name": "Plate Reader (YOLO11l + TrOCR)",
-                            "preview_base64": None,
-                            "success": True,
-                        }
-                else:
-                    pr_resp = _requests.post(
-                        plate_reader_url,
-                        files={"photo": ("snapshot.jpg", image_bytes, "image/jpeg")},
-                        data={"mode": "photo" if allow_slow_ocr else "camera"},
-                        timeout=(5, 90),
-                    )
-                    if pr_resp.ok:
-                        pr_data = pr_resp.json()
-                        cands = pr_data.get("plates") or []
-                        if cands:
-                            conf_map = pr_data.get("confidence") or {}
-                            cand_plate = max(cands, key=lambda p: float(conf_map.get(p, 0)))
-                            cand_conf_pct = float(conf_map.get(cand_plate, 0))
-                            cand_conf = cand_conf_pct / 100.0
-                            try:
-                                _supabase_rpc("vvas_save_anpr_sample", {
-                                    "p_plate_number": cand_plate,
-                                    "p_confidence": cand_conf_pct,
-                                    "p_image_data": f"data:image/jpeg;base64,{base64.b64encode(image_bytes).decode('ascii')}",
-                                    "p_source": "plate_reader",
-                                })
-                            except Exception:
-                                pass
-                            return {
-                                "plate": cand_plate,
-                                "confidence": cand_conf,
-                                "processing_time_ms": round((time.time() - start_time) * 1000, 2),
-                                "model_name": "Plate Reader (YOLO11l + TrOCR)",
-                                "preview_base64": None,
-                                "success": True,
-                            }
-                    else:
-                        error_detail = f"Plate Reader service returned HTTP {pr_resp.status_code}."
-            except Exception as e:
-                print(f"[Plate Reader Service Note]: {e}")
-                error_detail = (
-                    "Plate Reader ML service is unreachable at PLATE_READER_URL "
-                    f"({plate_reader_url}). Start plate-reader locally or configure PLATE_READER_URL in Railway."
-                )
 
     elapsed_ms = round((time.time() - start_time) * 1000, 2)
 
@@ -539,20 +464,145 @@ def log_anpr_entry_exit(
     )
 
 
+def _downscale_for_anpr(image_bytes: bytes, max_dim: int = 1280) -> bytes:
+    """Resize oversized uploads before sending to CPU ANPR so 12MP phone shots run fast."""
+    try:
+        import io as _io
+        from PIL import Image as _PilImage, ImageOps as _ImageOps
+
+        with _PilImage.open(_io.BytesIO(image_bytes)) as img:
+            img = _ImageOps.exif_transpose(img).convert("RGB")
+            w, h = img.size
+            if max(w, h) > max_dim:
+                scale = max_dim / float(max(w, h))
+                img = img.resize((max(1, int(w * scale)), max(1, int(h * scale))), _PilImage.Resampling.LANCZOS)
+                buf = _io.BytesIO()
+                img.save(buf, format="JPEG", quality=88, optimize=True)
+                return buf.getvalue()
+    except Exception:
+        pass
+    return image_bytes
+
+
+def _save_anpr_sample(plate_num: str, conf_pct: float, image_uri: str, source: str) -> None:
+    try:
+        _supabase_rpc("vvas_save_anpr_sample", {
+            "p_plate_number": plate_num,
+            "p_confidence": conf_pct,
+            "p_image_data": image_uri,
+            "p_source": source,
+        })
+    except Exception:
+        pass
+
+
+def _invoke_plate_reader(endpoint_url: str, send_bytes: bytes, allow_slow_ocr: bool, start_time: float):
+    import json as _json
+    import requests as _requests
+
+    if ".hf.space" in endpoint_url:
+        hf_base = endpoint_url.split("/api/")[0].rstrip("/")
+        up_resp = _requests.post(
+            f"{hf_base}/gradio_api/upload",
+            files={"files": ("snapshot.jpg", send_bytes, "image/jpeg")},
+            timeout=(5, 25),
+        )
+        up_resp.raise_for_status()
+        up_path = up_resp.json()[0]
+        call_resp = _requests.post(
+            f"{hf_base}/gradio_api/call/infer_plate_gradio",
+            json={"data": [{"path": up_path}]},
+            timeout=(5, 25),
+        )
+        call_resp.raise_for_status()
+        event_id = call_resp.json()["event_id"]
+        sse_resp = _requests.get(
+            f"{hf_base}/gradio_api/call/infer_plate_gradio/{event_id}",
+            timeout=(5, 45),
+        )
+        sse_resp.raise_for_status()
+        hf_plates = []
+        for line in sse_resp.text.splitlines():
+            if line.startswith("data:"):
+                payload = _json.loads(line[5:].strip())
+                if isinstance(payload, list) and payload and isinstance(payload[0], dict):
+                    hf_plates = payload[0].get("plates") or []
+        if not hf_plates:
+            return None
+        best = max(hf_plates, key=lambda p: float(p.get("confidence", 0)))
+        plate_num = best.get("number")
+        conf_pct = float(best.get("confidence", 0))
+        crop_uri = best.get("crop") or f"data:image/jpeg;base64,{base64.b64encode(send_bytes).decode('ascii')}"
+        _save_anpr_sample(plate_num, conf_pct, crop_uri, "hf_space")
+        return {
+            "plate": plate_num,
+            "confidence": conf_pct / 100.0,
+            "processing_time_ms": round((time.time() - start_time) * 1000, 2),
+            "model_name": "Plate Reader (YOLO11l + TrOCR)",
+            "preview_base64": None,
+            "success": True,
+        }
+
+    pr_resp = _requests.post(
+        endpoint_url,
+        files={"photo": ("snapshot.jpg", send_bytes, "image/jpeg")},
+        data={"mode": "photo" if allow_slow_ocr else "camera"},
+        timeout=(5, 90),
+    )
+    pr_resp.raise_for_status()
+    pr_data = pr_resp.json()
+    cands = pr_data.get("plates") or []
+    if not cands:
+        return None
+    conf_map = pr_data.get("confidence") or {}
+    cand_plate = max(cands, key=lambda p: float(conf_map.get(p, 0)))
+    cand_conf_pct = float(conf_map.get(cand_plate, 0))
+    _save_anpr_sample(
+        cand_plate,
+        cand_conf_pct,
+        f"data:image/jpeg;base64,{base64.b64encode(send_bytes).decode('ascii')}",
+        "plate_reader",
+    )
+    return {
+        "plate": cand_plate,
+        "confidence": cand_conf_pct / 100.0,
+        "processing_time_ms": round((time.time() - start_time) * 1000, 2),
+        "model_name": "Plate Reader (YOLO11l + TrOCR)",
+        "preview_base64": None,
+        "success": True,
+    }
+
+
+def _check_plate_reader_reachable(url: str) -> bool:
+    if not url:
+        return False
+    try:
+        import requests as _requests
+        base = url.split("/api/")[0].rstrip("/") + "/"
+        r = _requests.get(base, timeout=2.5)
+        return r.status_code < 500
+    except Exception:
+        return False
+
+
 @router.get("/network-info")
 def get_network_info():
-    """Returns the LAN IP / public frontend URL and phone camera connection link with QR code."""
+    """Returns the LAN IP / public frontend URL and live ANPR service reachability."""
     lan_ip = get_lan_ip()
     frontend_url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
     if not frontend_url and os.getenv("RAILWAY_ENVIRONMENT"):
         frontend_url = "https://visitor-vehicle-access-system.vercel.app"
     phone_url = f"{frontend_url}/phone-camera" if frontend_url else f"http://{lan_ip}:5173/phone-camera"
     qr_data_uri = generate_qr_code_file(phone_url)
+    primary = os.getenv("PLATE_READER_URL", "").strip()
+    fallback = os.getenv("PLATE_READER_FALLBACK_URL", "").strip()
+    reachable = _check_plate_reader_reachable(primary) or _check_plate_reader_reachable(fallback)
     return {
         "lan_ip": lan_ip,
         "phone_camera_url": phone_url,
         "qr_data_uri": qr_data_uri,
-        "plate_reader_configured": bool(os.getenv("PLATE_READER_URL")),
+        "plate_reader_configured": bool(primary or fallback),
+        "plate_reader_reachable": reachable,
     }
 
 

@@ -42,7 +42,7 @@ class AccountProfileFragment : Fragment() {
         if (role in listOf("parent", "faculty", "student", "resident")) {
             binding.btnProfilePermanentVehicle.visibility = View.VISIBLE
             binding.btnProfilePermanentVehicle.setOnClickListener {
-                com.vvas.access.utils.PermanentVehicleDialog.show(requireContext(), viewLifecycleOwner.lifecycleScope)
+                com.vvas.access.utils.PermanentVehicleDialog.show(parentFragmentManager)
             }
         } else {
             binding.btnProfilePermanentVehicle.visibility = View.GONE
