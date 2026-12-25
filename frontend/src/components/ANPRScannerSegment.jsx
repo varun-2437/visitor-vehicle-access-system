@@ -418,6 +418,11 @@ export default function ANPRScannerSegment({
       });
       const updated = res.data?.permanent_vehicle || null;
       setPermanentMatch(updated);
+      API.post("/api/anpr/gate-open", {
+        action: updated?.last_status === "inside" ? "entry" : "exit",
+        vehicle_number: permanentMatch.vehicle_number || "",
+        source: "anpr_permanent",
+      }).catch(() => {});
       setToast?.({
         message: res.data?.message || `Logged ${permanentMatch.vehicle_number}`,
         type: "success",
@@ -451,6 +456,12 @@ export default function ANPRScannerSegment({
       };
 
       const res = await API.post("/api/anpr/log-entry-exit", payload);
+
+      API.post("/api/anpr/gate-open", {
+        action: gateAction,
+        vehicle_number: finalPlate,
+        source: entryMethod === "manual" ? "manual" : "anpr",
+      }).catch(() => {});
 
       setToast?.({
         message: res.data.message || `Logged ${gateAction.toUpperCase()} for ${detectedResult.detected_plate}`,

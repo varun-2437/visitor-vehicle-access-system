@@ -196,6 +196,7 @@ def run_anpr_inference(
     image_bytes: Optional[bytes] = None,
     manual_hint: Optional[str] = None,
     allow_slow_ocr: bool = True,
+    save_sample: bool = True,
 ) -> dict:
     """
     Real AI Model Ingestion & Inference:
@@ -228,7 +229,7 @@ def run_anpr_inference(
 
             for ep in endpoints:
                 try:
-                    plate_res = _invoke_plate_reader(ep, send_bytes, allow_slow_ocr, start_time)
+                    plate_res = _invoke_plate_reader(ep, send_bytes, allow_slow_ocr, start_time, save_sample=save_sample)
                     if plate_res:
                         return plate_res
                 except Exception as e:
@@ -256,6 +257,7 @@ async def detect_vehicle_plate(
     file: Optional[UploadFile] = File(None),
     image_base64: Optional[str] = Form(None),
     mock_plate: Optional[str] = Form(None),
+    skip_sample_log: bool = Form(False),
     db: Session = Depends(get_db),
     current_user: Optional[User] = Depends(get_optional_user),
 ):
@@ -281,6 +283,7 @@ async def detect_vehicle_plate(
     inference_result = run_anpr_inference(
         image_bytes=image_bytes,
         manual_hint=mock_plate,
+        save_sample=not skip_sample_log,
     )
 
     detected_plate = inference_result["plate"]
@@ -413,6 +416,7 @@ def log_anpr_entry_exit(
             {"p_qr_token": matched["qr_token"], "p_action": action, "p_scanned_by": current_user.id or 5},
         )
         vp = res.get("visitor_pass") if isinstance(res, dict) else None
+        _enqueue_gate_open(action=action, plate=clean_plate, source="anpr")
         return QRVerifyResponse(
             valid=bool(res.get("valid", True)) if isinstance(res, dict) else True,
             message=(res.get("message") if isinstance(res, dict) else None)
@@ -428,6 +432,7 @@ def log_anpr_entry_exit(
                 "vvas_log_permanent_vehicle_access",
                 {"p_id": pv["id"], "p_action": action, "p_scanned_by": current_user.id or 5, "p_access_method": "anpr"},
             )
+            _enqueue_gate_open(action=action, plate=clean_plate, source="anpr_permanent")
             return QRVerifyResponse(
                 valid=True,
                 message=(logged.get("message") if isinstance(logged, dict) else None)
@@ -456,6 +461,7 @@ def log_anpr_entry_exit(
         },
     )
     vp = manual_res.get("visitor_pass") if isinstance(manual_res, dict) else None
+    _enqueue_gate_open(action="entry", plate=clean_plate, source="anpr_walkin")
     return QRVerifyResponse(
         valid=True,
         message=(manual_res.get("message") if isinstance(manual_res, dict) else None)
@@ -496,7 +502,13 @@ def _save_anpr_sample(plate_num: str, conf_pct: float, image_uri: str, source: s
         pass
 
 
-def _invoke_plate_reader(endpoint_url: str, send_bytes: bytes, allow_slow_ocr: bool, start_time: float):
+def _invoke_plate_reader(
+    endpoint_url: str,
+    send_bytes: bytes,
+    allow_slow_ocr: bool,
+    start_time: float,
+    save_sample: bool = True,
+):
     import json as _json
     import requests as _requests
 
@@ -533,7 +545,8 @@ def _invoke_plate_reader(endpoint_url: str, send_bytes: bytes, allow_slow_ocr: b
         plate_num = best.get("number")
         conf_pct = float(best.get("confidence", 0))
         crop_uri = best.get("crop") or f"data:image/jpeg;base64,{base64.b64encode(send_bytes).decode('ascii')}"
-        _save_anpr_sample(plate_num, conf_pct, crop_uri, "hf_space")
+        if save_sample:
+            _save_anpr_sample(plate_num, conf_pct, crop_uri, "hf_space")
         return {
             "plate": plate_num,
             "confidence": conf_pct / 100.0,
@@ -557,12 +570,13 @@ def _invoke_plate_reader(endpoint_url: str, send_bytes: bytes, allow_slow_ocr: b
     conf_map = pr_data.get("confidence") or {}
     cand_plate = max(cands, key=lambda p: float(conf_map.get(p, 0)))
     cand_conf_pct = float(conf_map.get(cand_plate, 0))
-    _save_anpr_sample(
-        cand_plate,
-        cand_conf_pct,
-        f"data:image/jpeg;base64,{base64.b64encode(send_bytes).decode('ascii')}",
-        "plate_reader",
-    )
+    if save_sample:
+        _save_anpr_sample(
+            cand_plate,
+            cand_conf_pct,
+            f"data:image/jpeg;base64,{base64.b64encode(send_bytes).decode('ascii')}",
+            "plate_reader",
+        )
     return {
         "plate": cand_plate,
         "confidence": cand_conf_pct / 100.0,
@@ -1202,40 +1216,104 @@ def get_sample_vehicles_for_testing(
 
 
 # ------------------------------------------------------------------------------
-# Ultrasonic Sensor Wake-Up Endpoint (Called by Raspberry Pi Pico W)
+# Ultrasonic Sensor Wake-Up & Gate Servo Command Queue (Pico Hardware Bridge)
 # ------------------------------------------------------------------------------
 _ultrasonic_state = {
     "active": False,
     "distance_cm": None,
     "triggered_at": 0.0,
+    "bridge_seen_at": 0.0,
 }
+
+_gate_cmd_lock = threading.Lock()
+_gate_cmd_seq = 0
+_gate_commands = []
+
+
+def _enqueue_gate_open(action: str = "entry", plate: str = "", source: str = "anpr") -> dict:
+    global _gate_cmd_seq
+    now = time.time()
+    with _gate_cmd_lock:
+        # Prune stale unconsumed commands older than 25s
+        _gate_commands[:] = [c for c in _gate_commands if now - c["created_at"] <= 25.0]
+        _gate_cmd_seq += 1
+        cmd = {
+            "id": _gate_cmd_seq,
+            "type": "open_gate",
+            "action": (action or "entry").lower(),
+            "plate": (plate or "").strip().upper(),
+            "source": source or "anpr",
+            "created_at": now,
+        }
+        _gate_commands.append(cmd)
+        return cmd
 
 
 @router.post("/ultrasonic-trigger")
 async def ultrasonic_trigger(payload: dict):
-    """Receives range trigger from Pico W HC-SR04 when a vehicle enters range."""
+    """Receives range trigger or periodic heartbeat from Pico bridge."""
     import time as _time
+    now = _time.time()
+    is_heartbeat = bool(payload.get("heartbeat", False))
+    trigger = bool(payload.get("trigger", False if is_heartbeat else True))
     distance_cm = payload.get("distance_cm")
-    trigger = bool(payload.get("trigger", True))
-    _ultrasonic_state["active"] = trigger
-    _ultrasonic_state["distance_cm"] = distance_cm
-    _ultrasonic_state["triggered_at"] = _time.time() if trigger else 0.0
+
+    _ultrasonic_state["bridge_seen_at"] = now
+    if trigger:
+        _ultrasonic_state["active"] = True
+        _ultrasonic_state["distance_cm"] = distance_cm
+        _ultrasonic_state["triggered_at"] = now
+    elif not is_heartbeat:
+        _ultrasonic_state["active"] = False
+        _ultrasonic_state["distance_cm"] = distance_cm
+
     return {
         "ok": True,
-        "anpr_awake": trigger,
-        "distance_cm": distance_cm,
+        "anpr_awake": bool(_ultrasonic_state["active"] and (now - (_ultrasonic_state["triggered_at"] or 0.0)) <= 10.0),
+        "bridge_connected": True,
+        "distance_cm": _ultrasonic_state["distance_cm"],
         "triggered_at": _ultrasonic_state["triggered_at"],
+        "bridge_seen_at": _ultrasonic_state["bridge_seen_at"],
     }
 
 
 @router.get("/ultrasonic-status")
 async def ultrasonic_status():
-    """Returns whether a vehicle was detected in ultrasonic range within the last 10s."""
+    """Returns live Pico bridge heartbeat status and whether a vehicle is in ultrasonic range."""
     import time as _time
-    age = _time.time() - (_ultrasonic_state["triggered_at"] or 0.0)
+    now = _time.time()
+    age = now - (_ultrasonic_state["triggered_at"] or 0.0)
+    bridge_age = now - (_ultrasonic_state["bridge_seen_at"] or 0.0)
     is_awake = bool(_ultrasonic_state["active"] and age <= 10.0)
+    bridge_connected = bool(_ultrasonic_state["bridge_seen_at"] and bridge_age <= 35.0)
     return {
         "anpr_awake": is_awake,
+        "bridge_connected": bridge_connected,
         "distance_cm": _ultrasonic_state["distance_cm"],
         "seconds_ago": round(age, 2) if _ultrasonic_state["triggered_at"] else None,
+        "bridge_seconds_ago": round(bridge_age, 2) if _ultrasonic_state["bridge_seen_at"] else None,
     }
+
+
+@router.post("/gate-open")
+async def queue_gate_open(payload: Optional[dict] = None):
+    """Enqueues an open_gate servo command for the connected Pico USB bridge."""
+    data = payload or {}
+    cmd = _enqueue_gate_open(
+        action=data.get("action") or "entry",
+        plate=data.get("vehicle_number") or data.get("plate") or "",
+        source=data.get("source") or "dashboard",
+    )
+    return {"ok": True, "queued": cmd}
+
+
+@router.get("/gate-command")
+async def pop_gate_command():
+    """Called by Pico USB bridge to pop the next pending open_gate servo command."""
+    now = time.time()
+    with _gate_cmd_lock:
+        _gate_commands[:] = [c for c in _gate_commands if now - c["created_at"] <= 25.0]
+        if not _gate_commands:
+            return {"has_command": False}
+        cmd = _gate_commands.pop(0)
+        return {"has_command": True, **cmd}

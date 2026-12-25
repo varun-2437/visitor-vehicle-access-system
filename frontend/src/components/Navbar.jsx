@@ -65,7 +65,9 @@ export default function Navbar() {
       .then(async (res) => {
         if (!res.ok) return setPicoActive(false);
         const data = await res.json().catch(() => ({}));
-        setPicoActive(data.seconds_ago !== null && data.seconds_ago !== undefined && data.seconds_ago <= 30);
+        const bridgeAlive = data.bridge_seconds_ago !== null && data.bridge_seconds_ago !== undefined && data.bridge_seconds_ago <= 35;
+        const ultraAlive = data.seconds_ago !== null && data.seconds_ago !== undefined && data.seconds_ago <= 35;
+        setPicoActive(bridgeAlive || ultraAlive);
       })
       .catch(() => setPicoActive(false));
 

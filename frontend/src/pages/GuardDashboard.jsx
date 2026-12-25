@@ -238,6 +238,13 @@ export default function GuardDashboard() {
         action: actionType,
       });
       const d = res.data || {};
+      if (approve && d.approved !== false) {
+        API.post("/api/anpr/gate-open", {
+          action: actionType,
+          vehicle_number: scan.vehicle_number || "",
+          source: "gate_qr",
+        }).catch(() => {});
+      }
       setToast({
         message: d.message || (approve ? "Gate QR approved!" : "Gate QR rejected."),
         type: approve && d.approved ? "success" : "error",
@@ -258,6 +265,11 @@ export default function GuardDashboard() {
     try {
       const res = await API.post(`/api/qr/passes/${passObj.id}/mark-exit`);
       if (res.data?.valid) {
+        API.post("/api/anpr/gate-open", {
+          action: "exit",
+          vehicle_number: passObj.vehicle_number || "",
+          source: "manual_exit",
+        }).catch(() => {});
         setToast({ message: res.data.message || "Vehicle marked as EXITED", type: "success" });
         if (printPass?.id === passObj.id && res.data.visitor_pass) {
           setPrintPass(res.data.visitor_pass);
@@ -325,6 +337,13 @@ export default function GuardDashboard() {
     try {
       const res = await API.post("/api/qr/verify", { qr_token: token, action });
       setScanResult(res.data);
+      if (res.data?.valid) {
+        API.post("/api/anpr/gate-open", {
+          action,
+          vehicle_number: res.data?.visitor_pass?.vehicle_number || "",
+          source,
+        }).catch(() => {});
+      }
       setLastSource(source);
       fetchTodayData(); // Refresh tables in real-time
     } catch (err) {
