@@ -1,0 +1,51 @@
+car_id,category_key,category_label,source_photo,is_tampered,ml_success,detected_plate,confidence,ml_http_ms,ml_server_ms,post_ml_db_ms,rfid_fallback_used,rfid_fallback_ms,gate_signal_ms,with_ml_total_ms,without_ml_api_ms
+CAR-01,parent_permanent,Parent (Permanent Vehicle),01 - Car close-up.jpg,False,True,GJ07BR1336,0.8,6484.6,4239.5,657.0,False,0.0,4513.6,11655.2,1620.5
+CAR-02,parent_permanent,Parent (Permanent Vehicle),03 - Motorcycle two-line plate.jpg,False,True,GJ15DS1889,0.72,15525.0,9840.1,1885.2,False,0.0,1027.1,18437.3,122.9
+CAR-03,parent_permanent,Parent (Permanent Vehicle),05 - Parked car.jpg,False,True,TN37CR4019,0.89,5740.4,3102.5,122.8,False,0.0,764.8,6627.9,303.8
+CAR-04,parent_permanent,Parent (Permanent Vehicle),1.jpg,False,True,DL2CAY3180,0.84,8527.2,3082.4,1270.9,False,0.0,3555.0,13353.1,1628.2
+CAR-05,parent_permanent,Parent (Permanent Vehicle),3.jpg,False,True,TS08FM8888,0.72,10996.6,4456.9,123.2,False,0.0,627.5,11747.4,122.3
+CAR-06,parent_permanent,Parent (Permanent Vehicle),5.jpeg,False,True,TN42F8530,0.85,18094.0,15307.7,114.6,False,0.0,743.5,18952.1,105.3
+CAR-07,parent_permanent,Parent (Permanent Vehicle),7.jpg,False,True,TN42AP4757,0.88,25289.5,23316.7,125.3,False,0.0,704.0,26118.8,127.6
+CAR-08,parent_permanent,Parent (Permanent Vehicle),IMG20261209082924.jpg,False,False,,0.0,23944.1,22560.6,0.0,True,105.1,669.9,24719.1,114.3
+CAR-09,parent_permanent,Parent (Permanent Vehicle),20201031_133155_3220.jpg,False,True,GJ02CG7862,0.83,9128.0,3039.8,135.7,False,0.0,687.8,9951.5,286.8
+CAR-10,parent_permanent,Parent (Permanent Vehicle),VID_20201027_154255-1_3396.jpg,False,True,TN22DA5047,0.85,17011.1,11552.2,132.1,False,0.0,708.6,17851.9,134.3
+CAR-11,faculty_permanent,Faculty (Permanent Vehicle),02 - Car rear.jpg,False,True,MH01BU5207,0.86,6190.9,3172.6,147.3,False,0.0,720.9,7059.0,116.9
+CAR-12,faculty_permanent,Faculty (Permanent Vehicle),04 - Distant car.jpg,False,True,GJ01KR7799,0.8,10196.7,4600.5,142.1,False,0.0,677.9,11016.7,137.4
+CAR-13,faculty_permanent,Faculty (Permanent Vehicle),06 - Night photo.jpg,False,True,DL3CAW2927,0.85,6288.4,3020.9,137.7,False,0.0,697.7,7123.8,107.4
+CAR-14,faculty_permanent,Faculty (Permanent Vehicle),2.jpg,False,True,MH12JC2813,0.86,6190.1,2919.2,127.2,False,0.0,1323.6,7640.9,120.7
+CAR-15,faculty_permanent,Faculty (Permanent Vehicle),4.jpg,False,True,MH14DX5842,0.86,6218.6,3582.3,120.4,False,0.0,900.6,7239.6,230.1
+CAR-16,faculty_permanent,Faculty (Permanent Vehicle),6.jpeg,False,True,TN47AE2578,0.33,14811.5,10126.0,117.9,False,0.0,1145.3,16074.8,124.7
+CAR-17,faculty_permanent,Faculty (Permanent Vehicle),IMG20261209082920.jpg,False,True,TN66B7150,0.88,7284.7,3050.7,127.2,False,0.0,652.2,8064.1,127.7
+CAR-18,faculty_permanent,Faculty (Permanent Vehicle),IMG20261209083359.jpg,False,True,TN69TH3255,0.73,16277.3,10660.2,174.1,False,0.0,724.0,17175.4,132.7
+CAR-19,faculty_permanent,Faculty (Permanent Vehicle),NO20200731-075035-000056-converted_267.png,False,True,DL1CR9541,0.91,6725.4,4216.2,136.5,False,0.0,683.3,7545.2,129.4
+CAR-20,faculty_permanent,Faculty (Permanent Vehicle),final_merged_219468.jpg,False,True,HR35A0398,0.44,16048.2,13450.3,139.4,False,0.0,673.4,16861.1,125.3
+CAR-21,visitor_pass,Visitor (Pre-Approved Pass),03 - Motorcycle two-line plate.jpg,False,True,GJ15DS1889,0.72,13966.7,10085.6,0.0,False,0.0,702.9,14669.6,179.8
+CAR-22,visitor_pass,Visitor (Pre-Approved Pass),05 - Parked car.jpg,False,True,TN37CR4019,0.89,6833.7,3338.4,0.0,False,0.0,667.2,7501.0,175.1
+CAR-23,visitor_pass,Visitor (Pre-Approved Pass),1.jpg,False,True,DL2CAY3180,0.84,8203.8,3154.7,0.0,False,0.0,1225.6,9429.4,314.9
+CAR-24,visitor_pass,Visitor (Pre-Approved Pass),3.jpg,False,True,TS08FM8888,0.72,7831.4,3070.2,0.0,False,0.0,610.2,8441.6,176.0
+CAR-25,visitor_pass,Visitor (Pre-Approved Pass),5.jpeg,False,True,TN42F8530,0.85,19834.8,15596.1,0.0,False,0.0,1752.5,21587.3,399.2
+CAR-26,visitor_pass,Visitor (Pre-Approved Pass),7.jpg,False,True,TN42AP4757,0.88,32820.6,25358.5,0.0,False,0.0,647.7,33468.4,183.2
+CAR-27,visitor_pass,Visitor (Pre-Approved Pass),IMG20261209082924.jpg,False,False,,0.0,22208.3,20493.4,0.0,True,128.7,670.9,23007.8,160.3
+CAR-28,visitor_pass,Visitor (Pre-Approved Pass),20201031_133155_3220.jpg,False,True,GJ02CG7862,0.83,5556.0,3265.3,0.0,False,0.0,635.7,6191.8,156.7
+CAR-29,visitor_pass,Visitor (Pre-Approved Pass),VID_20201027_154255-1_3396.jpg,False,True,TN22DA5047,0.85,13229.8,11620.3,0.0,False,0.0,627.7,13857.4,161.0
+CAR-30,visitor_pass,Visitor (Pre-Approved Pass),01 - Car close-up.jpg,False,True,GJ07BR1336,0.8,4902.0,3022.6,0.0,False,0.0,1455.7,6357.7,158.2
+CAR-31,student_pass,Student (1-Pass Limit),04 - Distant car.jpg,False,True,GJ01KR7799,0.8,8009.4,5845.2,0.0,False,0.0,1146.2,9155.6,173.0
+CAR-32,student_pass,Student (1-Pass Limit),06 - Night photo.jpg,False,True,DL3CAW2927,0.85,4854.5,3027.2,0.0,False,0.0,1357.4,6211.9,1066.3
+CAR-33,student_pass,Student (1-Pass Limit),2.jpg,False,True,MH12JC2813,0.86,15452.4,2932.9,0.0,False,0.0,2452.0,17904.4,179.4
+CAR-34,student_pass,Student (1-Pass Limit),4.jpg,False,True,MH14DX5842,0.86,5860.5,3441.6,0.0,False,0.0,1836.5,7697.0,1927.2
+CAR-35,student_pass,Student (1-Pass Limit),6.jpeg,False,True,TN47AE2578,0.33,29503.3,12285.8,0.0,False,0.0,3285.3,32788.6,1295.4
+CAR-36,student_pass,Student (1-Pass Limit),IMG20261209082920.jpg,False,True,TN66B7150,0.88,21948.6,3026.7,0.0,False,0.0,753.2,22701.8,158.2
+CAR-37,student_pass,Student (1-Pass Limit),IMG20261209083359.jpg,False,True,TN69TH3255,0.73,12574.2,9255.9,0.0,False,0.0,630.9,13205.1,148.7
+CAR-38,student_pass,Student (1-Pass Limit),NO20200731-075035-000056-converted_267.png,False,True,DL1CR9541,0.91,6503.2,4225.1,0.0,False,0.0,915.7,7418.9,151.8
+CAR-39,student_pass,Student (1-Pass Limit),final_merged_219468.jpg,False,True,HR35A0398,0.44,15824.3,13730.5,0.0,False,0.0,720.8,16545.1,144.1
+CAR-40,student_pass,Student (1-Pass Limit),02 - Car rear.jpg,False,True,MH01BU5207,0.86,5633.1,2957.7,0.0,False,0.0,768.4,6401.5,167.5
+CAR-41,walkin_guest,Walk-in / Manual Guest,05 - Parked car.jpg,False,True,TN37CR4019,0.89,5290.9,3376.1,110.8,False,0.0,781.7,6183.5,121.5
+CAR-42,walkin_guest,Walk-in / Manual Guest,1.jpg,False,True,DL2CAY3180,0.84,5504.6,3049.7,104.9,False,0.0,697.6,6307.1,115.4
+CAR-43,walkin_guest,Walk-in / Manual Guest,3.jpg,False,True,TS08FM8888,0.72,8396.8,3026.2,106.6,False,0.0,627.4,9130.7,122.1
+CAR-44,walkin_guest,Walk-in / Manual Guest,5.jpeg,False,True,TN42F8530,0.85,20678.1,17602.0,104.5,False,0.0,683.0,21465.6,95.5
+CAR-45,walkin_guest,Walk-in / Manual Guest,7.jpg,False,True,TN42AP4757,0.88,26649.4,23793.4,101.7,False,0.0,593.3,27344.3,112.0
+CAR-46,tampered_rfid,Tampered Plate (RFID Fallback),06 - Night photo.jpg,True,False,,0.0,4354.7,4048.3,0.0,True,108.3,647.9,5110.8,109.9
+CAR-47,tampered_rfid,Tampered Plate (RFID Fallback),2.jpg,True,False,,0.0,4049.9,3721.5,0.0,True,97.0,804.7,4951.6,92.7
+CAR-48,tampered_rfid,Tampered Plate (RFID Fallback),4.jpg,True,False,,0.0,12813.9,12448.9,0.0,True,130.6,746.0,13690.6,99.2
+CAR-49,tampered_rfid,Tampered Plate (RFID Fallback),6.jpeg,True,False,,0.0,4622.2,4152.2,0.0,True,95.4,827.3,5544.9,88.3
+CAR-50,tampered_rfid,Tampered Plate (RFID Fallback),IMG20261209082920.jpg,True,False,,0.0,4337.3,3981.6,0.0,True,92.3,776.3,5205.9,93.1
