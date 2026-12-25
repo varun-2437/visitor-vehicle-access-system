@@ -389,7 +389,7 @@ class LiveCameraStreamFragment : Fragment() {
                 }
             } catch (e: Exception) {
                 if (_binding != null) {
-                    setUiState(StreamState.RECONNECTING, "Reconnecting: ${e.localizedMessage ?: "Network error"}")
+                    setUiState(StreamState.RECONNECTING, "Unable to reach ANPR backend — retrying...")
                 }
             } finally {
                 isUploadingFrame.set(false)
@@ -413,7 +413,7 @@ class LiveCameraStreamFragment : Fragment() {
                 }
             } catch (e: Exception) {
                 if (_binding != null && stateStr != "disconnected") {
-                    setUiState(StreamState.RECONNECTING, "Server unreachable (${e.localizedMessage ?: "offline"})")
+                    setUiState(StreamState.RECONNECTING, "Connecting to ANPR server — please wait...")
                 }
             }
         }

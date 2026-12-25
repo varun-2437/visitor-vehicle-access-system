@@ -142,6 +142,11 @@ interface ApiService {
         @Field("stream_mode") streamMode: String = "live_stream"
     ): StreamStatusResponse
 
+    @POST("api/anpr/gate-open")
+    suspend fun triggerGateOpen(
+        @Body payload: Map<String, String>
+    ): okhttp3.ResponseBody
+
     // ── RFID Registry (Pre-Registered Users) ──
     @GET("api/rfid/tags")
     suspend fun getRfidTags(): List<RfidTag>

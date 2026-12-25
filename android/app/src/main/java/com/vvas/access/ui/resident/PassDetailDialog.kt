@@ -13,6 +13,7 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.vvas.access.R
 import com.vvas.access.data.api.ApiClient
+import com.vvas.access.data.model.VerifyQrRequest
 import com.vvas.access.data.model.VisitorPass
 import com.vvas.access.data.storage.SessionManager
 import com.vvas.access.databinding.DialogPassDetailBinding
@@ -23,15 +24,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class PassDetailDialog(
     context: Context,
     private val pass: VisitorPass,
+    private val gateCheckMode: Boolean = false,
+    private val onPassUpdated: ((VisitorPass, String) -> Unit)? = null,
     private val onExitMarked: (() -> Unit)? = null
 ) : Dialog(context) {
 
+    constructor(
+        context: Context,
+        pass: VisitorPass,
+        onExitMarked: (() -> Unit)?
+    ) : this(context, pass, gateCheckMode = false, onPassUpdated = null, onExitMarked = onExitMarked)
+
     private lateinit var binding: DialogPassDetailBinding
     private val dialogScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private var currentPass: VisitorPass = pass
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,11 +51,29 @@ class PassDetailDialog(
         setContentView(binding.root)
 
         window?.setBackgroundDrawableResource(android.R.color.transparent)
+        bindPassUi()
 
-        binding.tvDialogPassId.text = "PASS REF: ${DateTimeUtils.formatPassId(pass.id)}"
-        binding.tvDialogVisitor.text = pass.visitorName
+        binding.btnCopyToken.setOnClickListener {
+            val token = currentPass.qrToken.orEmpty()
+            if (token.isNotBlank()) {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("VVAS Pass Token", token))
+                binding.btnCopyToken.text = "Copied"
+                binding.btnCopyToken.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_check_circle, 0, 0, 0)
+                Toast.makeText(context, "Pass token copied", Toast.LENGTH_SHORT).show()
+            }
+        }
 
-        val plate = pass.vehicleNumber?.trim()?.uppercase()
+        binding.btnTopClose.setOnClickListener { dismiss() }
+        binding.btnCloseDialog.setOnClickListener { dismiss() }
+    }
+
+    private fun bindPassUi() {
+        val p = currentPass
+        binding.tvDialogPassId.text = "PASS REF: ${DateTimeUtils.formatPassId(p.id)}"
+        binding.tvDialogVisitor.text = p.visitorName
+
+        val plate = p.vehicleNumber?.trim()?.uppercase()
         if (!plate.isNullOrEmpty()) {
             binding.tvDialogVehicle.text = plate
             binding.tvDialogVehicle.setBackgroundResource(R.drawable.bg_pass_plate_yellow)
@@ -55,18 +84,18 @@ class PassDetailDialog(
             binding.tvDialogVehicle.setTextColor(Color.parseColor("#64748B"))
         }
 
-        binding.tvDialogHostName.text = pass.resident?.fullName
-            ?: pass.resident?.username?.let { "@$it" }
+        binding.tvDialogHostName.text = p.resident?.fullName
+            ?: p.resident?.username?.let { "@$it" }
             ?: "Host Resident"
-        binding.tvDialogHostFlat.text = pass.resident?.flatNumber?.takeIf { it.isNotBlank() }
+        binding.tvDialogHostFlat.text = p.resident?.flatNumber?.takeIf { it.isNotBlank() }
             ?: "Campus Gate / Front Office"
-        binding.tvDialogPurpose.text = pass.purpose?.takeIf { it.isNotBlank() }
+        binding.tvDialogPurpose.text = p.purpose?.takeIf { it.isNotBlank() }
             ?: "General Visitor Access"
 
-        binding.tvDialogIssued.text = DateTimeUtils.formatDateTime(pass.createdAt)
-        binding.tvDialogExpires.text = DateTimeUtils.formatDateTime(pass.expiresAt)
+        binding.tvDialogIssued.text = DateTimeUtils.formatDateTime(p.createdAt)
+        binding.tvDialogExpires.text = DateTimeUtils.formatDateTime(p.expiresAt)
 
-        val token = pass.qrToken.orEmpty()
+        val token = p.qrToken.orEmpty()
         binding.tvDialogToken.text = if (token.isNotBlank()) "TOKEN: $token" else "TOKEN: —"
         if (token.isNotBlank()) {
             val qrBitmap = QRCodeGenerator.generateQRCode(token, 600)
@@ -75,7 +104,7 @@ class PassDetailDialog(
             }
         }
 
-        val normalizedStatus = pass.status?.lowercase() ?: "not_inside"
+        val normalizedStatus = p.status?.lowercase() ?: "not_inside"
         when (normalizedStatus) {
             "in_campus", "used" -> {
                 binding.tvDialogStatus.text = "ACTIVE PASS — VEHICLE INSIDE CAMPUS"
@@ -99,31 +128,84 @@ class PassDetailDialog(
             }
         }
 
-        // Admin & Guard (with callback) can mark an in-campus vehicle as exited from the dialog
         val userRole = SessionManager(context).userRole
-        val canMarkExit = userRole == "admin" || userRole == "guard"
+        val isStaff = userRole == "admin" || userRole == "guard" || userRole == "camera"
         val isInside = normalizedStatus == "in_campus" || normalizedStatus == "used"
-        if (canMarkExit && isInside && onExitMarked != null) {
-            binding.btnMarkExitDialog.visibility = View.VISIBLE
-            binding.btnMarkExitDialog.setOnClickListener {
-                performMarkExit()
+        val isAwaitingEntry = normalizedStatus == "not_inside" || normalizedStatus == "approved" || normalizedStatus == "pending"
+
+        binding.btnMarkEntryDialog.isEnabled = true
+        binding.btnMarkEntryDialog.text = "Approve & Log ENTRY"
+        binding.btnMarkExitDialog.isEnabled = true
+        binding.btnMarkExitDialog.text = if (gateCheckMode) "Approve & Log EXIT" else "Mark Vehicle as Exited"
+
+        if (gateCheckMode && isStaff) {
+            if (isAwaitingEntry) {
+                binding.btnMarkEntryDialog.visibility = View.VISIBLE
+                binding.btnMarkEntryDialog.setOnClickListener { performGateVerify("entry") }
+                binding.btnMarkExitDialog.visibility = View.GONE
+            } else if (isInside) {
+                binding.btnMarkEntryDialog.visibility = View.GONE
+                binding.btnMarkExitDialog.visibility = View.VISIBLE
+                binding.btnMarkExitDialog.setOnClickListener { performGateVerify("exit") }
+            } else {
+                binding.btnMarkEntryDialog.visibility = View.GONE
+                binding.btnMarkExitDialog.visibility = View.GONE
             }
+            binding.btnCloseDialog.text = "Done / Next Pass"
+        } else if ((userRole == "admin" || userRole == "guard") && isInside && onExitMarked != null) {
+            binding.btnMarkEntryDialog.visibility = View.GONE
+            binding.btnMarkExitDialog.visibility = View.VISIBLE
+            binding.btnMarkExitDialog.setOnClickListener { performMarkExit() }
         } else {
+            binding.btnMarkEntryDialog.visibility = View.GONE
             binding.btnMarkExitDialog.visibility = View.GONE
         }
+    }
 
-        binding.btnCopyToken.setOnClickListener {
-            if (token.isNotBlank()) {
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("VVAS Pass Token", token))
-                binding.btnCopyToken.text = "Copied"
-                binding.btnCopyToken.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_check_circle, 0, 0, 0)
-                Toast.makeText(context, "Pass token copied", Toast.LENGTH_SHORT).show()
+    private fun performGateVerify(action: String) {
+        val token = currentPass.qrToken.orEmpty().trim()
+        if (token.isEmpty()) return
+
+        binding.btnMarkEntryDialog.isEnabled = false
+        binding.btnMarkExitDialog.isEnabled = false
+        if (action == "entry") binding.btnMarkEntryDialog.text = "Logging Entry..."
+        else binding.btnMarkExitDialog.text = "Logging Exit..."
+
+        dialogScope.launch {
+            try {
+                val api = ApiClient.getService(context)
+                val res = withContext(Dispatchers.IO) {
+                    api.verifyQr(VerifyQrRequest(token, action))
+                }
+                if (res.valid) {
+                    res.visitorPass?.let { currentPass = it }
+                    bindPassUi()
+                    val msg = res.message.ifBlank { "${action.uppercase()} approved for ${currentPass.vehicleNumber ?: currentPass.visitorName}" }
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    onPassUpdated?.invoke(currentPass, msg)
+                    onExitMarked?.invoke()
+
+                    // Trigger physical Pico gate servo non-blockingly if running
+                    launch(Dispatchers.IO) {
+                        runCatching {
+                            api.triggerGateOpen(
+                                mapOf(
+                                    "action" to action,
+                                    "vehicle_number" to (currentPass.vehicleNumber ?: ""),
+                                    "source" to "android_qr"
+                                )
+                            )
+                        }
+                    }
+                } else {
+                    Toast.makeText(context, res.message.ifBlank { "Verification rejected" }, Toast.LENGTH_LONG).show()
+                    bindPassUi()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, "Error: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                bindPassUi()
             }
         }
-
-        binding.btnTopClose.setOnClickListener { dismiss() }
-        binding.btnCloseDialog.setOnClickListener { dismiss() }
     }
 
     private fun performMarkExit() {
@@ -132,9 +214,21 @@ class PassDetailDialog(
 
         dialogScope.launch {
             try {
-                val res = ApiClient.getService(context).markPassExit(pass.id)
+                val api = ApiClient.getService(context)
+                val res = api.markPassExit(currentPass.id)
                 if (res.valid) {
                     Toast.makeText(context, res.message.ifBlank { "Vehicle marked as exited!" }, Toast.LENGTH_SHORT).show()
+                    launch(Dispatchers.IO) {
+                        runCatching {
+                            api.triggerGateOpen(
+                                mapOf(
+                                    "action" to "exit",
+                                    "vehicle_number" to (currentPass.vehicleNumber ?: ""),
+                                    "source" to "android_mark_exit"
+                                )
+                            )
+                        }
+                    }
                     onExitMarked?.invoke()
                     dismiss()
                 } else {

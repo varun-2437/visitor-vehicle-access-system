@@ -25,7 +25,10 @@ import com.google.zxing.common.HybridBinarizer
 import com.vvas.access.R
 import com.vvas.access.data.api.ApiClient
 import com.vvas.access.data.model.GateQrSubmitRequest
+import com.vvas.access.data.model.VerifyQrRequest
+import com.vvas.access.data.model.VisitorPass
 import com.vvas.access.databinding.FragmentGateQrScannerBinding
+import com.vvas.access.ui.resident.PassDetailDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -34,8 +37,9 @@ import java.util.concurrent.Executors
 
 /**
  * Dedicated QR Scanner Screen:
- * Scans visitor QR passes via CameraX + ZXing and sends the decoded token/pass details
- * directly to Supabase so the Guard Web Dashboard can approve Entry or Exit.
+ * Scans visitor QR passes via CameraX + ZXing (or manual token entry),
+ * displays the full Digital Gate Pass in print-pass layout, and lets the guard
+ * continue with Entry / Exit verification seamlessly.
  */
 class GateQrScannerFragment : Fragment() {
 
@@ -49,6 +53,8 @@ class GateQrScannerFragment : Fragment() {
     private var lastScanMillis = 0L
     private var lastToken: String? = null
     private var lastTokenMillis = 0L
+    @Volatile
+    private var isPassDialogOpen = false
 
     private val qrReader = MultiFormatReader().apply {
         setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE)))
@@ -81,6 +87,39 @@ class GateQrScannerFragment : Fragment() {
                 CameraSelector.LENS_FACING_BACK
             }
             bindCamera()
+        }
+
+        binding.btnToggleManualQr.setOnClickListener {
+            val isOpen = binding.layoutManualQrBox.visibility == View.VISIBLE
+            binding.layoutManualQrBox.visibility = if (isOpen) View.GONE else View.VISIBLE
+            binding.btnToggleManualQr.text = if (isOpen) "Manual Token" else "Hide Manual"
+        }
+
+        binding.btnManualViewPass.setOnClickListener {
+            val token = binding.etManualQrToken.text.toString().trim()
+            if (token.isEmpty()) {
+                binding.etManualQrToken.error = "Enter or paste QR token"
+                return@setOnClickListener
+            }
+            lookupAndShowPass(token, notifyWebQueue = false)
+        }
+
+        binding.btnManualQrEntry.setOnClickListener {
+            val token = binding.etManualQrToken.text.toString().trim()
+            if (token.isEmpty()) {
+                binding.etManualQrToken.error = "Enter or paste QR token"
+                return@setOnClickListener
+            }
+            verifyAndShowPass(token, "entry")
+        }
+
+        binding.btnManualQrExit.setOnClickListener {
+            val token = binding.etManualQrToken.text.toString().trim()
+            if (token.isEmpty()) {
+                binding.etManualQrToken.error = "Enter or paste QR token"
+                return@setOnClickListener
+            }
+            verifyAndShowPass(token, "exit")
         }
 
         if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.CAMERA) ==
@@ -123,6 +162,10 @@ class GateQrScannerFragment : Fragment() {
     }
 
     private fun analyzeFrame(imageProxy: ImageProxy) {
+        if (isPassDialogOpen) {
+            imageProxy.close()
+            return
+        }
         val now = System.currentTimeMillis()
         if (now - lastScanMillis < 350L) {
             imageProxy.close()
@@ -149,41 +192,152 @@ class GateQrScannerFragment : Fragment() {
         }
 
         if (!token.isNullOrBlank()) {
-            val isRepeat = token == lastToken && (now - lastTokenMillis < 5000L)
+            val isRepeat = token == lastToken && (now - lastTokenMillis < 4000L)
             if (!isRepeat) {
                 lastToken = token
                 lastTokenMillis = now
-                submitQrToGuard(token)
-            }
-        }
-    }
-
-    private fun submitQrToGuard(token: String) {
-        val ctx = context ?: return
-        lifecycleScope.launch(Dispatchers.IO) {
-            runCatching {
-                ApiClient.getService(ctx).submitGateQrScan(GateQrSubmitRequest(token, "GateCam QR Scanner"))
-            }.onSuccess { res ->
-                withContext(Dispatchers.Main) {
-                    if (_binding == null) return@withContext
-                    if (res.submitted) {
-                        val statusLabel = (res.passStatus ?: "not_inside").replace("_", " ").uppercase()
-                        binding.tvQrResultTitle.text = "Sent to Guard: ${res.vehicleNumber ?: "PASS"}"
-                        binding.tvQrResultTitle.setTextColor(ContextCompat.getColor(ctx, R.color.status_in_campus))
-                        binding.tvQrResultDetail.text =
-                            "${res.visitorName ?: "Visitor"} • Status: $statusLabel\nGuard can now Approve Entry/Exit on Web Dashboard."
-                        binding.tvQrScanHint.text = "Sent: ${res.vehicleNumber ?: token.take(12)}"
-                        if (!res.duplicate) {
-                            Toast.makeText(ctx, res.message, Toast.LENGTH_SHORT).show()
-                        }
-                    } else {
-                        binding.tvQrResultTitle.text = "Invalid / Unknown QR"
-                        binding.tvQrResultTitle.setTextColor(ContextCompat.getColor(ctx, R.color.status_expired))
-                        binding.tvQrResultDetail.text = res.message.ifEmpty { "Pass not found in database" }
+                isPassDialogOpen = true
+                activity?.runOnUiThread {
+                    if (_binding != null) {
+                        binding.etManualQrToken.setText(token)
+                        lookupAndShowPass(token, notifyWebQueue = true)
                     }
                 }
             }
         }
+    }
+
+    private fun lookupAndShowPass(token: String, notifyWebQueue: Boolean) {
+        val ctx = context ?: run {
+            isPassDialogOpen = false
+            return
+        }
+        binding.tvQrResultTitle.text = "Checking Pass..."
+        binding.tvQrResultDetail.text = "Fetching visitor pass details for token ${token.take(14)}..."
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val api = ApiClient.getService(ctx)
+                val passes = withContext(Dispatchers.IO) { api.getTodayPasses(allTime = true) }
+                val matched = passes.firstOrNull {
+                    it.qrToken.orEmpty().trim().equals(token.trim(), ignoreCase = true)
+                }
+
+                if (notifyWebQueue) {
+                    launch(Dispatchers.IO) {
+                        runCatching { api.submitGateQrScan(GateQrSubmitRequest(token, "GateCam QR Scanner")) }
+                    }
+                }
+
+                if (_binding == null) return@launch
+
+                if (matched != null) {
+                    val statusLabel = (matched.status ?: "not_inside").replace("_", " ").uppercase()
+                    binding.tvQrResultTitle.text = "Pass Found: ${matched.vehicleNumber ?: matched.visitorName}"
+                    binding.tvQrResultTitle.setTextColor(ContextCompat.getColor(ctx, R.color.status_in_campus))
+                    binding.tvQrResultDetail.text = "${matched.visitorName} • $statusLabel"
+                    binding.tvQrScanHint.text = "Loaded: ${matched.vehicleNumber ?: matched.visitorName}"
+                    showPrintablePassDialog(matched)
+                } else {
+                    isPassDialogOpen = false
+                    binding.tvQrResultTitle.text = "Invalid / Unknown QR"
+                    binding.tvQrResultTitle.setTextColor(ContextCompat.getColor(ctx, R.color.status_expired))
+                    binding.tvQrResultDetail.text = "No matching visitor pass found for token: $token"
+                    Toast.makeText(ctx, "Pass not found in database", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                isPassDialogOpen = false
+                if (_binding != null) {
+                    binding.tvQrResultTitle.text = "Lookup Error"
+                    binding.tvQrResultTitle.setTextColor(ContextCompat.getColor(ctx, R.color.status_expired))
+                    binding.tvQrResultDetail.text = e.localizedMessage ?: "Failed to fetch pass"
+                }
+            }
+        }
+    }
+
+    private fun verifyAndShowPass(token: String, action: String) {
+        val ctx = context ?: return
+        binding.btnManualQrEntry.isEnabled = false
+        binding.btnManualQrExit.isEnabled = false
+        binding.btnManualViewPass.isEnabled = false
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val api = ApiClient.getService(ctx)
+                val res = withContext(Dispatchers.IO) {
+                    api.verifyQr(VerifyQrRequest(token, action))
+                }
+                if (_binding == null) return@launch
+
+                if (res.valid) {
+                    binding.tvQrResultTitle.text = "${action.uppercase()} Approved"
+                    binding.tvQrResultTitle.setTextColor(ContextCompat.getColor(ctx, R.color.status_in_campus))
+                    binding.tvQrResultDetail.text = res.message
+                    binding.tvQrScanHint.text = res.visitorPass?.vehicleNumber ?: action.uppercase()
+                    Toast.makeText(ctx, res.message, Toast.LENGTH_SHORT).show()
+
+                    launch(Dispatchers.IO) {
+                        runCatching {
+                            api.triggerGateOpen(
+                                mapOf(
+                                    "action" to action,
+                                    "vehicle_number" to (res.visitorPass?.vehicleNumber ?: ""),
+                                    "source" to "android_manual_qr"
+                                )
+                            )
+                        }
+                    }
+
+                    res.visitorPass?.let { showPrintablePassDialog(it) }
+                } else {
+                    binding.tvQrResultTitle.text = "Verification Failed"
+                    binding.tvQrResultTitle.setTextColor(ContextCompat.getColor(ctx, R.color.status_expired))
+                    binding.tvQrResultDetail.text = res.message
+                    Toast.makeText(ctx, res.message, Toast.LENGTH_LONG).show()
+                    res.visitorPass?.let { showPrintablePassDialog(it) }
+                }
+            } catch (e: Exception) {
+                if (_binding != null) {
+                    binding.tvQrResultTitle.text = "Verification Error"
+                    binding.tvQrResultTitle.setTextColor(ContextCompat.getColor(ctx, R.color.status_expired))
+                    binding.tvQrResultDetail.text = e.localizedMessage ?: "Failed to verify token"
+                }
+            } finally {
+                if (_binding != null) {
+                    binding.btnManualQrEntry.isEnabled = true
+                    binding.btnManualQrExit.isEnabled = true
+                    binding.btnManualViewPass.isEnabled = true
+                }
+            }
+        }
+    }
+
+    private fun showPrintablePassDialog(pass: VisitorPass) {
+        val ctx = context ?: run {
+            isPassDialogOpen = false
+            return
+        }
+        isPassDialogOpen = true
+        val dialog = PassDetailDialog(
+            context = ctx,
+            pass = pass,
+            gateCheckMode = true,
+            onPassUpdated = { updatedPass, message ->
+                if (_binding != null) {
+                    val statusLabel = (updatedPass.status ?: "").replace("_", " ").uppercase()
+                    binding.tvQrResultTitle.text = "Updated: ${updatedPass.vehicleNumber ?: updatedPass.visitorName}"
+                    binding.tvQrResultTitle.setTextColor(ContextCompat.getColor(ctx, R.color.status_in_campus))
+                    binding.tvQrResultDetail.text = "$message ($statusLabel)"
+                    binding.tvQrScanHint.text = "${updatedPass.vehicleNumber ?: updatedPass.visitorName} • $statusLabel"
+                }
+            }
+        )
+        dialog.setOnDismissListener {
+            isPassDialogOpen = false
+            lastTokenMillis = System.currentTimeMillis()
+        }
+        dialog.show()
     }
 
     override fun onDestroyView() {

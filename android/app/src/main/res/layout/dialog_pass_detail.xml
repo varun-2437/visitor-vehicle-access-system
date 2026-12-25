@@ -400,12 +400,32 @@
                     android:textColor="#64748B"
                     android:textSize="10sp" />
 
-                <!-- Admin-Only Mark Exit Action Button -->
+                <!-- Guard / Gate Check Confirm Entry Button -->
+                <TextView
+                    android:id="@+id/btnMarkEntryDialog"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_tab_active"
+                    android:backgroundTint="#16A34A"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:drawablePadding="6dp"
+                    android:gravity="center"
+                    android:text="Approve &amp; Log ENTRY"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    app:drawableStartCompat="@drawable/ic_check_circle"
+                    app:drawableTint="#FFFFFF" />
+
+                <!-- Admin / Guard Mark Exit Action Button -->
                 <TextView
                     android:id="@+id/btnMarkExitDialog"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="10dp"
                     android:background="@drawable/bg_tab_active"
                     android:clickable="true"
                     android:focusable="true"
