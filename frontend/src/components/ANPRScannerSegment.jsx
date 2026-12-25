@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from "react";
 import API from "../api";
 import { formatDateTime, formatPassId } from "../utils/datetime";
 import { exportToCSV } from "../utils/exportCsv";
+import { downscaleImageFile } from "../utils/imageResize";
 import {
   CarIcon,
   CarPlateIcon,
@@ -75,6 +76,7 @@ export default function ANPRScannerSegment({
   const [walkinPlate, setWalkinPlate] = useState("");
   const [entryMethod, setEntryMethod] = useState("anpr");
   const [loggingAccess, setLoggingAccess] = useState(false);
+  const [anprProgress, setAnprProgress] = useState({ pct: 0, label: "", detail: "" });
 
   // Phone remote frame status & live stream options
   const [remoteFrameStatus, setRemoteFrameStatus] = useState(null);
@@ -87,6 +89,7 @@ export default function ANPRScannerSegment({
   const fileInputRef = useRef(null);
   const pollTimerRef = useRef(null);
   const ipFetchTimerRef = useRef(null);
+  const progressTimerRef = useRef(null);
 
   // Initialize
   useEffect(() => {
@@ -100,6 +103,7 @@ export default function ANPRScannerSegment({
       stopLocalCamera();
       if (pollTimerRef.current) clearInterval(pollTimerRef.current);
       if (ipFetchTimerRef.current) clearInterval(ipFetchTimerRef.current);
+      if (progressTimerRef.current) clearInterval(progressTimerRef.current);
     };
   }, []);
 
@@ -335,46 +339,41 @@ export default function ANPRScannerSegment({
     }
   };
 
-  const downscaleUploadFile = (file, maxDim = 1280) =>
-    new Promise((resolve) => {
-      if (!file || !file.type?.startsWith("image/")) return resolve(file);
-      const img = new Image();
-      const url = URL.createObjectURL(file);
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        const w = img.naturalWidth || img.width;
-        const h = img.naturalHeight || img.height;
-        if (!w || !h || Math.max(w, h) <= maxDim) return resolve(file);
-        const scale = maxDim / Math.max(w, h);
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(w * scale));
-        canvas.height = Math.max(1, Math.round(h * scale));
-        canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob(
-          (blob) =>
-            resolve(
-              blob
-                ? new File([blob], (file.name || "plate.jpg").replace(/\.[^.]+$/, ".jpg"), {
-                    type: "image/jpeg",
-                  })
-                : file
-            ),
-          "image/jpeg",
-          0.9
-        );
-      };
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        resolve(file);
-      };
-      img.src = url;
-    });
+  const startRecognitionProgress = (initialPct = 20, label = "Uploading frame to ANPR server...") => {
+    if (progressTimerRef.current) clearInterval(progressTimerRef.current);
+    setAnprProgress({ pct: initialPct, label, detail: "Preparing pipeline..." });
+    progressTimerRef.current = setInterval(() => {
+      setAnprProgress((prev) => {
+        if (prev.pct >= 92) return prev;
+        const step = prev.pct < 55 ? 7 : prev.pct < 78 ? 4 : 2;
+        const nextPct = Math.min(92, prev.pct + step);
+        return {
+          pct: nextPct,
+          label: nextPct < 45 ? "Uploading snapshot to Railway backend..." : "Running YOLO11l + TrOCR ANPR model...",
+          detail: nextPct < 45 ? "Sending optimized image..." : "Locating plate & reading characters...",
+        };
+      });
+    }, 600);
+  };
+
+  const stopRecognitionProgress = () => {
+    if (progressTimerRef.current) {
+      clearInterval(progressTimerRef.current);
+      progressTimerRef.current = null;
+    }
+    setAnprProgress({ pct: 100, label: "Recognition complete", detail: "" });
+  };
 
   // Handle uploaded vehicle image
   const handleFileUpload = async (e) => {
     const rawFile = e.target.files?.[0];
     if (!rawFile) return;
-    const file = await downscaleUploadFile(rawFile, 1280);
+    e.target.value = "";
+    setError("");
+    setLoading(true);
+    setDetectedResult(null);
+    setAnprProgress({ pct: 12, label: "Compressing photo (<=1280px)...", detail: rawFile.name });
+    const file = await downscaleImageFile(rawFile, 1280);
     await sendToANPRModel({ file }, "Uploaded Image File");
   };
 
@@ -388,6 +387,7 @@ export default function ANPRScannerSegment({
     setError("");
     setLoading(true);
     setDetectedResult(null);
+    startRecognitionProgress(mock_plate ? 60 : 20, mock_plate ? "Verifying plate against database..." : "Uploading image to ANPR backend...");
 
     try {
       const formData = new FormData();
@@ -395,7 +395,22 @@ export default function ANPRScannerSegment({
       if (image_base64) formData.append("image_base64", image_base64);
       if (mock_plate) formData.append("mock_plate", mock_plate);
 
-      const res = await API.post("/api/anpr/detect-plate", formData, { timeout: 90000 });
+      const res = await API.post("/api/anpr/detect-plate", formData, {
+        timeout: 90000,
+        onUploadProgress: (evt) => {
+          if (!evt.total) return;
+          const uploadPct = Math.round((evt.loaded / evt.total) * 35) + 15; // 15%..50%
+          setAnprProgress((prev) =>
+            uploadPct > prev.pct
+              ? {
+                  pct: Math.min(50, uploadPct),
+                  label: uploadPct >= 48 ? "Running YOLO11l + TrOCR ANPR model..." : "Uploading snapshot to Railway backend...",
+                  detail: uploadPct >= 48 ? "Processing on EC2 model server..." : `Uploaded ${Math.round((evt.loaded / evt.total) * 100)}%`,
+                }
+              : prev
+          );
+        },
+      });
       if (!res.data.success || !res.data.detected_plate) {
         setError(res.data.message || "No vehicle license plate detected. Please provide a clear, well-lit snapshot.");
         setToast?.({
@@ -414,6 +429,7 @@ export default function ANPRScannerSegment({
       setError(msg);
       setToast?.({ message: msg, type: "error" });
     } finally {
+      stopRecognitionProgress();
       setLoading(false);
     }
   };
@@ -944,8 +960,28 @@ export default function ANPRScannerSegment({
                 onClick={() => fileInputRef.current?.click()}
                 disabled={loading}
               >
-                {loading ? "Model Detecting Plate..." : "Choose Image File"}
+                {loading ? `Processing (${anprProgress.pct}%)...` : "Choose Image File"}
               </button>
+
+              {loading && (
+                <div style={{ marginTop: "14px", textAlign: "left", padding: "10px 12px", background: "var(--bg-card)", borderRadius: "8px", border: "1px solid var(--border)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", fontWeight: 700, marginBottom: "6px" }}>
+                    <span style={{ color: "var(--text)" }}>{anprProgress.label || "Recognizing plate..."}</span>
+                    <span style={{ fontFamily: "monospace", color: "var(--primary)" }}>{anprProgress.pct}%</span>
+                  </div>
+                  <div style={{ height: "6px", borderRadius: "999px", background: "rgba(148,163,184,0.22)", overflow: "hidden" }}>
+                    <div
+                      style={{
+                        width: `${anprProgress.pct}%`,
+                        height: "100%",
+                        borderRadius: "999px",
+                        background: "linear-gradient(90deg, #a81b34, #22c55e)",
+                        transition: "width 0.35s ease",
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1004,10 +1040,29 @@ export default function ANPRScannerSegment({
           {loading && (
             <div className="anpr-scanning-box">
               <div className="anpr-laser"></div>
-              <CpuIcon size={32} style={{ color: "#22c55e", marginBottom: "12px", animation: "badgeGlowPulse 1s infinite" }} />
-              <div style={{ fontWeight: 700, fontSize: "1rem" }}>ANPR Model Processing</div>
-              <div style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: "4px" }}>
-                Running localization and character recognition on frame...
+              <CpuIcon size={32} style={{ color: "#22c55e", marginBottom: "10px", animation: "badgeGlowPulse 1s infinite" }} />
+              <div style={{ fontWeight: 700, fontSize: "1rem" }}>
+                {anprProgress.label || "ANPR Model Processing"}
+              </div>
+              <div style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: "4px", marginBottom: "14px" }}>
+                {anprProgress.detail || "Running localization and character recognition on frame..."}
+              </div>
+              <div style={{ width: "100%", maxWidth: "340px", margin: "0 auto" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.75rem", fontWeight: 700, color: "#cbd5e1", marginBottom: "5px" }}>
+                  <span>Pipeline Progress</span>
+                  <span style={{ fontFamily: "monospace", color: "#4ade80" }}>{anprProgress.pct}%</span>
+                </div>
+                <div style={{ height: "8px", borderRadius: "999px", background: "rgba(255,255,255,0.12)", overflow: "hidden" }}>
+                  <div
+                    style={{
+                      width: `${anprProgress.pct}%`,
+                      height: "100%",
+                      borderRadius: "999px",
+                      background: "linear-gradient(90deg, #a81b34 0%, #22c55e 100%)",
+                      transition: "width 0.35s ease",
+                    }}
+                  />
+                </div>
               </div>
             </div>
           )}

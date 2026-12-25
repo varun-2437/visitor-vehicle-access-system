@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import API from "../api";
+import { downscaleImageFile } from "../utils/imageResize";
 import {
   CameraIcon,
   VideoIcon,
@@ -12,6 +13,14 @@ import {
   ArrowRightIcon,
 } from "../components/Icons";
 
+const PHONE_RECOGNITION_STAGES = [
+  { pct: 58, label: "Detecting license plate (YOLO11l)...", detail: "Locating plate region in image" },
+  { pct: 70, label: "Detecting license plate (YOLO11l)...", detail: "Cropping detected plate area" },
+  { pct: 80, label: "Reading characters (TrOCR)...", detail: "Running optical character recognition" },
+  { pct: 88, label: "Reading characters (TrOCR)...", detail: "Validating plate format" },
+  { pct: 93, label: "Syncing with Gate Terminal...", detail: "Checking database & logging result" },
+];
+
 export default function PhoneCameraStream() {
   const [isSecure, setIsSecure] = useState(false);
   const [hasMediaDevices, setHasMediaDevices] = useState(false);
@@ -20,6 +29,7 @@ export default function PhoneCameraStream() {
   // Native snap state
   const [capturedPhotoUrl, setCapturedPhotoUrl] = useState(null);
   const [transmitting, setTransmitting] = useState(false);
+  const [anprProgress, setAnprProgress] = useState(null); // { pct, label, detail }
   const [modelResult, setModelResult] = useState(null);
   const [statusMessage, setStatusMessage] = useState("");
   const [statusType, setStatusType] = useState("info"); // "info", "success", "warning", "error"
@@ -37,6 +47,59 @@ export default function PhoneCameraStream() {
   const streamRef = useRef(null);
   const fileInputCameraRef = useRef(null);
   const fileInputGalleryRef = useRef(null);
+  const progressTimerRef = useRef(null);
+  const progressFadeRef = useRef(null);
+
+  const stopPhoneProgress = () => {
+    if (progressTimerRef.current) {
+      clearInterval(progressTimerRef.current);
+      progressTimerRef.current = null;
+    }
+    if (progressFadeRef.current) {
+      clearTimeout(progressFadeRef.current);
+      progressFadeRef.current = null;
+    }
+  };
+
+  const startRecognitionTicks = () => {
+    stopPhoneProgress();
+    let idx = 0;
+    progressTimerRef.current = setInterval(() => {
+      const stage = PHONE_RECOGNITION_STAGES[Math.min(idx, PHONE_RECOGNITION_STAGES.length - 1)];
+      setAnprProgress((prev) => (prev && prev.pct >= stage.pct ? prev : stage));
+      idx += 1;
+    }, 550);
+  };
+
+  const finishPhoneProgress = (label, detail) => {
+    stopPhoneProgress();
+    setAnprProgress({ pct: 100, label, detail });
+    progressFadeRef.current = setTimeout(() => {
+      setAnprProgress(null);
+      progressFadeRef.current = null;
+    }, 1500);
+  };
+
+  const postRemoteFrameWithProgress = (formData, headers = undefined) => {
+    let ticksStarted = false;
+    return API.post("/api/anpr/remote-frame", formData, {
+      ...(headers ? { headers } : {}),
+      onUploadProgress: (evt) => {
+        if (!evt.total) return;
+        const ratio = Math.min(1, evt.loaded / evt.total);
+        const uploadPct = Math.round(18 + ratio * 32); // 18% -> 50%
+        setAnprProgress({
+          pct: uploadPct,
+          label: ratio < 1 ? `Uploading snapshot (${Math.round(ratio * 100)}%)...` : "Snapshot uploaded — starting model...",
+          detail: ratio < 1 ? "Sending image to backend server" : "Forwarding to YOLO11l + TrOCR engine",
+        });
+        if (ratio >= 1 && !ticksStarted) {
+          ticksStarted = true;
+          startRecognitionTicks();
+        }
+      },
+    });
+  };
 
   useEffect(() => {
     // Check security context and browser media capabilities
@@ -49,6 +112,7 @@ export default function PhoneCameraStream() {
     checkBackendConnection();
 
     return () => {
+      stopPhoneProgress();
       stopLiveStream();
       reportStreamStatus("disconnected");
     };
@@ -91,19 +155,26 @@ export default function PhoneCameraStream() {
     setCapturedPhotoUrl(localUrl);
     setTransmitting(true);
     setModelResult(null);
-    setStatusMessage("Transmitting snapshot & running ANPR model...");
+    setStatusMessage("Preparing photo & running ANPR model...");
     setStatusType("info");
-
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append(
-      "device_info",
-      navigator.userAgent.includes("iPhone") ? "iPhone Camera" : "Android Phone Camera"
-    );
+    stopPhoneProgress();
+    setAnprProgress({
+      pct: 10,
+      label: "Preparing snapshot...",
+      detail: "Optimizing resolution for fast upload",
+    });
 
     try {
-      const res = await API.post("/api/anpr/remote-frame", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
+      const uploadFile = await downscaleImageFile(file);
+      const formData = new FormData();
+      formData.append("file", uploadFile);
+      formData.append(
+        "device_info",
+        navigator.userAgent.includes("iPhone") ? "iPhone Camera" : "Android Phone Camera"
+      );
+
+      const res = await postRemoteFrameWithProgress(formData, {
+        "Content-Type": "multipart/form-data",
       });
 
       const data = res.data;
@@ -113,10 +184,12 @@ export default function PhoneCameraStream() {
       setServerConnected(true);
 
       if (data.detected_plate) {
+        finishPhoneProgress(`Plate detected: ${data.detected_plate}`, "Synced to Gate Terminal");
         setModelResult(data);
         setStatusMessage(data.message || `Plate ${data.detected_plate} detected!`);
         setStatusType("success");
       } else {
+        finishPhoneProgress("Scan complete", "No license plate recognized in photo");
         setModelResult({
           detected_plate: "",
           message: "No vehicle license plate recognized in this photo. Please retake closer to the plate.",
@@ -125,6 +198,8 @@ export default function PhoneCameraStream() {
         setStatusType("warning");
       }
     } catch (err) {
+      stopPhoneProgress();
+      setAnprProgress(null);
       const errDetail = err.response?.data?.detail || err.message;
       setStatusMessage("Upload failed: " + errDetail);
       setStatusType("error");
@@ -189,6 +264,12 @@ export default function PhoneCameraStream() {
     setTransmitting(true);
     setStatusMessage("Capturing and transmitting frame to laptop...");
     setStatusType("info");
+    stopPhoneProgress();
+    setAnprProgress({
+      pct: 12,
+      label: "Capturing live video frame...",
+      detail: "Encoding JPEG snapshot",
+    });
 
     try {
       const canvas = document.createElement("canvas");
@@ -207,17 +288,19 @@ export default function PhoneCameraStream() {
         navigator.userAgent.includes("iPhone") ? "iPhone Live Camera" : "Android Live Camera"
       );
 
-      const res = await API.post("/api/anpr/remote-frame", formData);
+      const res = await postRemoteFrameWithProgress(formData);
       const data = res.data;
 
       navigator.vibrate?.([80, 50, 80]);
       setLastTransmittedTime(new Date().toLocaleTimeString());
 
       if (data.detected_plate) {
+        finishPhoneProgress(`Plate detected: ${data.detected_plate}`, "Synced to Gate Terminal");
         setModelResult(data);
         setStatusMessage(data.message || `Plate ${data.detected_plate} detected!`);
         setStatusType("success");
       } else {
+        finishPhoneProgress("Scan complete", "No plate recognized in frame");
         setModelResult({
           detected_plate: "",
           message: "No plate recognized in this frame. Try adjusting camera angle.",
@@ -226,6 +309,8 @@ export default function PhoneCameraStream() {
         setStatusType("warning");
       }
     } catch (err) {
+      stopPhoneProgress();
+      setAnprProgress(null);
       setStatusMessage("Transmit failed: " + (err.response?.data?.detail || err.message));
       setStatusType("error");
     } finally {
@@ -448,7 +533,7 @@ export default function PhoneCameraStream() {
             borderRadius: "8px",
             fontSize: "0.82rem",
             fontWeight: 600,
-            marginBottom: "14px",
+            marginBottom: anprProgress ? "8px" : "14px",
             background:
               statusType === "success"
                 ? "rgba(34, 197, 94, 0.18)"
@@ -478,6 +563,66 @@ export default function PhoneCameraStream() {
           }}
         >
           {statusMessage}
+        </div>
+      )}
+
+      {/* ── Upload & Model Recognition Progress Bar ── */}
+      {anprProgress && (
+        <div
+          style={{
+            marginBottom: "14px",
+            padding: "10px 12px",
+            borderRadius: "10px",
+            background: "rgba(15, 23, 42, 0.9)",
+            border: "1px solid rgba(225, 29, 72, 0.45)",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              fontSize: "0.78rem",
+              fontWeight: 700,
+              color: "#f8fafc",
+              marginBottom: "6px",
+              gap: "8px",
+            }}
+          >
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {anprProgress.label}
+            </span>
+            <span style={{ color: anprProgress.pct >= 100 ? "#4ade80" : "#fb7185", flexShrink: 0 }}>
+              {anprProgress.pct}%
+            </span>
+          </div>
+          <div
+            style={{
+              width: "100%",
+              height: "7px",
+              borderRadius: "999px",
+              background: "rgba(255, 255, 255, 0.12)",
+              overflow: "hidden",
+            }}
+          >
+            <div
+              style={{
+                width: `${Math.min(100, Math.max(0, anprProgress.pct))}%`,
+                height: "100%",
+                borderRadius: "999px",
+                background:
+                  anprProgress.pct >= 100
+                    ? "linear-gradient(90deg, #16a34a 0%, #4ade80 100%)"
+                    : "linear-gradient(90deg, #a81b34 0%, #e11d48 65%, #f59e0b 100%)",
+                transition: "width 0.3s ease",
+              }}
+            />
+          </div>
+          {anprProgress.detail && (
+            <div style={{ marginTop: "5px", fontSize: "0.7rem", color: "#94a3b8" }}>
+              {anprProgress.detail}
+            </div>
+          )}
         </div>
       )}
 
@@ -524,13 +669,14 @@ export default function PhoneCameraStream() {
                     style={{
                       position: "absolute",
                       inset: 0,
-                      background: "rgba(0, 0, 0, 0.75)",
+                      background: "rgba(0, 0, 0, 0.8)",
                       borderRadius: "10px",
                       display: "flex",
                       flexDirection: "column",
                       alignItems: "center",
                       justifyContent: "center",
                       gap: "10px",
+                      padding: "16px",
                     }}
                   >
                     <div
@@ -543,8 +689,31 @@ export default function PhoneCameraStream() {
                         animation: "spin 0.8s linear infinite",
                       }}
                     />
-                    <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#ffffff" }}>
-                      ANPR Model Processing...
+                    <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#ffffff", textAlign: "center" }}>
+                      {anprProgress?.label || "ANPR Model Processing..."}
+                    </div>
+                    <div
+                      style={{
+                        width: "82%",
+                        maxWidth: "240px",
+                        height: "6px",
+                        borderRadius: "999px",
+                        background: "rgba(255,255,255,0.18)",
+                        overflow: "hidden",
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: `${Math.min(100, Math.max(8, anprProgress?.pct || 25))}%`,
+                          height: "100%",
+                          borderRadius: "999px",
+                          background: "linear-gradient(90deg, #a81b34 0%, #e11d48 70%, #f59e0b 100%)",
+                          transition: "width 0.3s ease",
+                        }}
+                      />
+                    </div>
+                    <div style={{ fontSize: "0.74rem", fontWeight: 700, color: "#fda4af" }}>
+                      {anprProgress?.pct ? `${anprProgress.pct}%` : "Starting..."}
                     </div>
                   </div>
                 )}

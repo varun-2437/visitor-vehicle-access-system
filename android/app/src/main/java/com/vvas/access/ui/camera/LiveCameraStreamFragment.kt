@@ -70,6 +70,9 @@ class LiveCameraStreamFragment : Fragment() {
     private var lastQrScanMillis = 0L
     private var lastQrToken: String? = null
     private var lastQrTokenMillis = 0L
+    private val progressHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var progressTickRunnable: Runnable? = null
+    private var currentSnapPct = 0
     private val qrReader = MultiFormatReader().apply {
         setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE)))
     }
@@ -118,8 +121,9 @@ class LiveCameraStreamFragment : Fragment() {
             if (currentState == StreamState.DISCONNECTED) {
                 checkCameraPermission()
             }
+            if (snapRequested.get() || binding.cardAnprProgress.visibility == View.VISIBLE) return@setOnClickListener
             snapRequested.set(true)
-            Toast.makeText(requireContext(), "Capturing frame for ANPR...", Toast.LENGTH_SHORT).show()
+            startSnapProgress()
         }
 
         binding.btnStopStream.setOnClickListener {
@@ -330,7 +334,78 @@ class LiveCameraStreamFragment : Fragment() {
         }
 
         val mode = if (runAnprNow) "snapshot" else "live_stream"
+        if (runAnprNow) {
+            activity?.runOnUiThread {
+                updateSnapProgress(42, "2/3 Uploading frame to ANPR server...")
+            }
+        }
         uploadFrameBytes(jpegBytes, mode, runAnprNow)
+    }
+
+    private fun startSnapProgress() {
+        stopSnapProgress()
+        if (_binding == null) return
+        currentSnapPct = 15
+        binding.btnSnapOnce.isEnabled = false
+        binding.btnSnapOnce.text = "Reading..."
+        binding.cardAnprProgress.visibility = View.VISIBLE
+        binding.tvAnprProgressStage.text = "1/3 Capturing 960px snapshot..."
+        binding.tvAnprProgressPct.text = "15%"
+        binding.progressAnprBar.progress = 15
+
+        val tick = object : Runnable {
+            override fun run() {
+                if (_binding == null || binding.cardAnprProgress.visibility != View.VISIBLE) return
+                if (currentSnapPct < 92) {
+                    val step = when {
+                        currentSnapPct < 45 -> 6
+                        currentSnapPct < 75 -> 4
+                        else -> 2
+                    }
+                    currentSnapPct = (currentSnapPct + step).coerceAtMost(92)
+                    val label = if (currentSnapPct < 48) {
+                        "2/3 Uploading frame to ANPR server..."
+                    } else {
+                        "3/3 Recognizing plate (YOLO11l + TrOCR)..."
+                    }
+                    binding.tvAnprProgressStage.text = label
+                    binding.tvAnprProgressPct.text = "$currentSnapPct%"
+                    binding.progressAnprBar.progress = currentSnapPct
+                }
+                progressHandler.postDelayed(this, 600L)
+            }
+        }
+        progressTickRunnable = tick
+        progressHandler.postDelayed(tick, 600L)
+    }
+
+    private fun updateSnapProgress(pct: Int, label: String) {
+        if (_binding == null) return
+        if (pct > currentSnapPct) currentSnapPct = pct
+        binding.cardAnprProgress.visibility = View.VISIBLE
+        binding.tvAnprProgressStage.text = label
+        binding.tvAnprProgressPct.text = "$currentSnapPct%"
+        binding.progressAnprBar.progress = currentSnapPct
+    }
+
+    private fun finishSnapProgress(label: String) {
+        stopSnapProgress()
+        if (_binding == null) return
+        binding.tvAnprProgressStage.text = label
+        binding.tvAnprProgressPct.text = "100%"
+        binding.progressAnprBar.progress = 100
+        binding.btnSnapOnce.isEnabled = true
+        binding.btnSnapOnce.text = "Snap"
+        progressHandler.postDelayed({
+            if (_binding != null) {
+                binding.cardAnprProgress.visibility = View.GONE
+            }
+        }, 900L)
+    }
+
+    private fun stopSnapProgress() {
+        progressTickRunnable?.let { progressHandler.removeCallbacks(it) }
+        progressTickRunnable = null
     }
 
     private fun rotateBitmapIfNeeded(bitmap: Bitmap, rotationDegrees: Int): Bitmap {
@@ -379,16 +454,30 @@ class LiveCameraStreamFragment : Fragment() {
                     binding.layoutLivePlateOverlay.visibility = View.VISIBLE
                     val conf = (res.confidence * 100).toInt()
                     binding.tvDetectedPlateOverlay.text = "${res.detectedPlate} • $conf%"
+                    binding.tvDetectedPlateSub.setTextColor(Color.parseColor("#E2E8F0"))
                     binding.tvDetectedPlateSub.text = if (res.passFound) {
                         "Pass #VP-%05d (%s)".format(res.passId ?: 0, res.visitorName ?: "Visitor")
                     } else {
-                        "Valid plate sent to Web ANPR Terminal"
+                        "Recognized • Sent to Web ANPR Terminal"
+                    }
+                    if (runAnprNow) {
+                        finishSnapProgress("Detected ${res.detectedPlate} ($conf%)")
                     }
                 } else if (runAnprNow) {
-                    binding.layoutLivePlateOverlay.visibility = View.GONE
+                    binding.layoutLivePlateOverlay.visibility = View.VISIBLE
+                    binding.tvDetectedPlateOverlay.text = "NO PLATE DETECTED"
+                    binding.tvDetectedPlateSub.text = "Move closer with clear lighting and tap Snap"
+                    binding.tvDetectedPlateSub.setTextColor(Color.parseColor("#FBBF24"))
+                    finishSnapProgress("No plate found in frame")
                 }
             } catch (e: Exception) {
                 if (_binding != null) {
+                    if (runAnprNow) {
+                        stopSnapProgress()
+                        binding.cardAnprProgress.visibility = View.GONE
+                        binding.btnSnapOnce.isEnabled = true
+                        binding.btnSnapOnce.text = "Snap"
+                    }
                     setUiState(StreamState.RECONNECTING, "Unable to reach ANPR backend — retrying...")
                 }
             } finally {
@@ -452,6 +541,7 @@ class LiveCameraStreamFragment : Fragment() {
     private data class Quad(val label: String, val bg: String, val fg: String, val dot: String)
 
     override fun onDestroyView() {
+        stopSnapProgress()
         val appCtx = context?.applicationContext
         val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}"
         if (appCtx != null) {
