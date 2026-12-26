@@ -15,9 +15,11 @@ import base64
 import socket
 import threading
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
@@ -63,16 +65,26 @@ def _supa_pass_obj(p: dict):
     mp.status = (p.get("status") or "not_inside").lower()
     mp.qr_token = p.get("qr_token")
     mp.resident_id = p.get("resident_id") or 1
-    mp.resident = p.get("resident") or {
-        "id": mp.resident_id,
-        "full_name": p.get("resident_name") or "Host",
-        "flat_number": p.get("flat_number") or "Gate",
-    }
-    mp.resident_name = mp.resident.get("full_name") if isinstance(mp.resident, dict) else p.get("resident_name")
-    mp.flat_number = mp.resident.get("flat_number") if isinstance(mp.resident, dict) else p.get("flat_number")
-    mp.qr_image_path = p.get("qr_image_path")
     mp.created_at = p.get("created_at") or datetime.utcnow()
     mp.expires_at = p.get("expires_at") or datetime.utcnow()
+    raw_res = p.get("resident") if isinstance(p.get("resident"), dict) else {}
+    res_name = raw_res.get("full_name") or p.get("resident_name") or "Host"
+    res_flat = raw_res.get("flat_number") or p.get("flat_number") or "Gate"
+    mp.resident = {
+        "id": raw_res.get("id") or mp.resident_id,
+        "username": raw_res.get("username") or p.get("resident_username") or f"user_{mp.resident_id}",
+        "email": raw_res.get("email") or p.get("resident_email") or "resident@vvas.local",
+        "full_name": res_name,
+        "role": raw_res.get("role") or p.get("resident_role") or "resident",
+        "flat_number": res_flat,
+        "is_approved": True,
+        "approval_status": "approved",
+        "rejection_reason": None,
+        "created_at": raw_res.get("created_at") or mp.created_at,
+    }
+    mp.resident_name = res_name
+    mp.flat_number = res_flat
+    mp.qr_image_path = p.get("qr_image_path")
     return mp
 
 
@@ -210,11 +222,13 @@ def run_anpr_inference(
     model_name = "Plate Reader (YOLO11l + TrOCR)"
     preview_base64 = None
     error_detail = None
+    engine_used = "none"
 
     if manual_hint and manual_hint.strip():
         detected_plate = extract_valid_plate(manual_hint) or normalize_plate_string(manual_hint)[:11]
         confidence = 0.99
         model_name = "Simulator / Manual Override"
+        engine_used = "manual"
 
     elif image_bytes and len(image_bytes) > 0:
         # ── Tier 0: Plate Reader HTTP Service (EC2 / HF ZeroGPU / Mac Tunnel with auto-failover) ──
@@ -228,15 +242,20 @@ def run_anpr_inference(
                     endpoints.append(ep)
 
             for ep in endpoints:
+                ep_kind = "hf_fallback" if ".hf.space" in ep else "ec2"
                 try:
                     plate_res = _invoke_plate_reader(ep, send_bytes, allow_slow_ocr, start_time, save_sample=save_sample)
                     if plate_res:
                         return plate_res
+                    # Engine responded cleanly with 0 plates — don't falsely report prior connect error
+                    engine_used = ep_kind
+                    error_detail = None
+                    break
                 except Exception as e:
                     print(f"[Plate Reader Service Note] ({ep}): {e}")
                     error_detail = (
-                        f"Plate Reader ML service error at {ep}. "
-                        "Ensure EC2 / Plate Reader service is running."
+                        f"Plate Reader service unreachable at {'HF Space' if ep_kind == 'hf_fallback' else 'EC2'}. "
+                        "Check System Health to verify active ANPR nodes."
                     )
 
     elapsed_ms = round((time.time() - start_time) * 1000, 2)
@@ -249,6 +268,7 @@ def run_anpr_inference(
         "preview_base64": preview_base64,
         "success": bool(detected_plate),
         "error_detail": error_detail,
+        "engine_used": engine_used,
     }
 
 
@@ -279,8 +299,9 @@ async def detect_vehicle_plate(
         except Exception:
             pass
 
-    # Process image with model logic
-    inference_result = run_anpr_inference(
+    # Process blocking model inference in worker threadpool so Uvicorn never freezes health checks
+    inference_result = await run_in_threadpool(
+        run_anpr_inference,
         image_bytes=image_bytes,
         manual_hint=mock_plate,
         save_sample=not skip_sample_log,
@@ -299,42 +320,12 @@ async def detect_vehicle_plate(
             plate_image_data=inference_result.get("preview_base64"),
             pass_found=False,
             visitor_pass=None,
+            engine_used=inference_result.get("engine_used", "none"),
         )
 
     # ── Database Lookup: Check if an approved visitor pass exists for this plate ──
     clean_detected = normalize_plate_string(detected_plate)
-    matching_pass = None
-
-    try:
-        supa_passes = _supabase_rpc(
-            "vvas_api_get_passes",
-            {"p_user_id": 1, "p_role": "admin", "p_from_date": None, "p_to_date": None, "p_all_time": True},
-        )
-        if isinstance(supa_passes, list):
-            for p in supa_passes:
-                v_num = p.get("vehicle_number")
-                if v_num and normalize_plate_string(v_num) == clean_detected:
-                    status = (p.get("status") or "").lower()
-                    if status in ("not_inside", "in_campus", "approved"):
-                        class _SupaPass:
-                            pass
-                        mp = _SupaPass()
-                        mp.id = p.get("id")
-                        mp.visitor_name = p.get("visitor_name")
-                        mp.vehicle_number = v_num
-                        mp.purpose = p.get("purpose")
-                        mp.status = status
-                        mp.qr_token = p.get("qr_token")
-                        mp.resident_id = p.get("resident_id") or 1
-                        mp.resident_name = p.get("resident_name")
-                        mp.flat_number = p.get("flat_number")
-                        mp.qr_image_path = p.get("qr_image_path")
-                        mp.created_at = p.get("created_at") or datetime.utcnow()
-                        mp.expires_at = p.get("expires_at") or datetime.utcnow()
-                        matching_pass = mp
-                        break
-    except Exception as supa_err:
-        print(f"⚠️ Supabase pass lookup failed: {supa_err}")
+    matching_pass = await run_in_threadpool(_match_pass_supabase, clean_detected)
 
     pass_found = matching_pass is not None
     message = (
@@ -353,6 +344,7 @@ async def detect_vehicle_plate(
         plate_image_data=inference_result.get("preview_base64"),
         pass_found=pass_found,
         visitor_pass=matching_pass,
+        engine_used=inference_result.get("engine_used", "ec2"),
     )
 
 
@@ -517,20 +509,20 @@ def _invoke_plate_reader(
         up_resp = _requests.post(
             f"{hf_base}/gradio_api/upload",
             files={"files": ("snapshot.jpg", send_bytes, "image/jpeg")},
-            timeout=(5, 25),
+            timeout=(4, 25),
         )
         up_resp.raise_for_status()
         up_path = up_resp.json()[0]
         call_resp = _requests.post(
             f"{hf_base}/gradio_api/call/infer_plate_gradio",
             json={"data": [{"path": up_path}]},
-            timeout=(5, 25),
+            timeout=(4, 25),
         )
         call_resp.raise_for_status()
         event_id = call_resp.json()["event_id"]
         sse_resp = _requests.get(
             f"{hf_base}/gradio_api/call/infer_plate_gradio/{event_id}",
-            timeout=(5, 45),
+            timeout=(4, 65),
         )
         sse_resp.raise_for_status()
         hf_plates = []
@@ -551,16 +543,17 @@ def _invoke_plate_reader(
             "plate": plate_num,
             "confidence": conf_pct / 100.0,
             "processing_time_ms": round((time.time() - start_time) * 1000, 2),
-            "model_name": "Plate Reader (YOLO11l + TrOCR)",
+            "model_name": "Plate Reader (YOLO11l + TrOCR • HF Backup)",
             "preview_base64": None,
             "success": True,
+            "engine_used": "hf_fallback",
         }
 
     pr_resp = _requests.post(
         endpoint_url,
         files={"photo": ("snapshot.jpg", send_bytes, "image/jpeg")},
         data={"mode": "photo" if allow_slow_ocr else "camera"},
-        timeout=(5, 90),
+        timeout=(2.5, 90),
     )
     pr_resp.raise_for_status()
     pr_data = pr_resp.json()
@@ -584,39 +577,86 @@ def _invoke_plate_reader(
         "model_name": "Plate Reader (YOLO11l + TrOCR)",
         "preview_base64": None,
         "success": True,
+        "engine_used": "ec2",
     }
 
 
-def _check_plate_reader_reachable(url: str) -> bool:
+def _probe_plate_engine(url: str, timeout_sec: float = 2.5) -> dict:
     if not url:
-        return False
+        return {"configured": False, "reachable": False, "latency_ms": None, "status_code": None}
+    import requests as _requests
+    t0 = time.time()
+    is_hf = ".hf.space" in url
+    base = url.split("/api/")[0].rstrip("/")
+    probe_url = f"{base}/gradio_api/info" if is_hf else f"{base}/"
     try:
-        import requests as _requests
-        base = url.split("/api/")[0].rstrip("/") + "/"
-        r = _requests.get(base, timeout=2.5)
-        return r.status_code < 500
+        r = _requests.get(probe_url, timeout=(min(timeout_sec, 2.5), timeout_sec))
+        # For Gradio 5 HF Space, /gradio_api/info returns 200 when active; 503 means paused/building
+        reachable = 200 <= r.status_code < 400
+        if is_hf and r.status_code == 404:
+            r2 = _requests.get(f"{base}/", timeout=(min(timeout_sec, 2.5), timeout_sec))
+            reachable = 200 <= r2.status_code < 400
+            r = r2
+        return {
+            "configured": True,
+            "reachable": reachable,
+            "latency_ms": round((time.time() - t0) * 1000),
+            "status_code": r.status_code,
+        }
     except Exception:
-        return False
+        return {"configured": True, "reachable": False, "latency_ms": None, "status_code": None}
 
 
 @router.get("/network-info")
-def get_network_info():
-    """Returns the LAN IP / public frontend URL and live ANPR service reachability."""
+def get_network_info(wake: bool = False):
+    """Returns phone cam URL and live parallel per-engine ANPR reachability."""
     lan_ip = get_lan_ip()
     frontend_url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
     if not frontend_url and os.getenv("RAILWAY_ENVIRONMENT"):
         frontend_url = "https://visitor-vehicle-access-system.vercel.app"
     phone_url = f"{frontend_url}/phone-camera" if frontend_url else f"http://{lan_ip}:5173/phone-camera"
     qr_data_uri = generate_qr_code_file(phone_url)
+
     primary = os.getenv("PLATE_READER_URL", "").strip()
     fallback = os.getenv("PLATE_READER_FALLBACK_URL", "").strip()
-    reachable = _check_plate_reader_reachable(primary) or _check_plate_reader_reachable(fallback)
+    timeout_sec = 6.0 if wake else 2.5
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        ec2_fut = pool.submit(_probe_plate_engine, primary, timeout_sec)
+        hf_fut = pool.submit(_probe_plate_engine, fallback, timeout_sec)
+        ec2_info = ec2_fut.result()
+        hf_info = hf_fut.result()
+
+    ec2_up = bool(ec2_info["reachable"])
+    hf_up = bool(hf_info["reachable"])
+    any_up = ec2_up or hf_up
+    active_engine = "ec2" if ec2_up else ("hf_fallback" if hf_up else "none")
+    anpr_summary = "EC2 Active" if ec2_up else ("HF Fallback (EC2 Off)" if hf_up else "Offline")
+
+    ec2_status = "Not Configured" if not ec2_info["configured"] else ("Active" if ec2_up else "Paused / Off")
+    if not hf_info["configured"]:
+        hf_status = "Not Configured"
+    elif hf_up:
+        hf_status = "Standby (Ready)" if ec2_up else "Active (Fallback)"
+    else:
+        hf_status = "Sleeping / Offline"
+
     return {
         "lan_ip": lan_ip,
         "phone_camera_url": phone_url,
         "qr_data_uri": qr_data_uri,
         "plate_reader_configured": bool(primary or fallback),
-        "plate_reader_reachable": reachable,
+        "plate_reader_reachable": any_up,
+        "ec2_configured": ec2_info["configured"],
+        "ec2_reachable": ec2_up,
+        "ec2_latency_ms": ec2_info["latency_ms"],
+        "ec2_status": ec2_status,
+        "hf_configured": hf_info["configured"],
+        "hf_reachable": hf_up,
+        "hf_latency_ms": hf_info["latency_ms"],
+        "hf_status": hf_status,
+        "active_anpr_engine": active_engine,
+        "anpr_summary": anpr_summary,
     }
 
 
@@ -750,6 +790,14 @@ def _trigger_background_anpr_if_ready(raw_bytes: bytes):
     threading.Thread(target=_run_background_anpr_worker, args=(raw_bytes,), daemon=True).start()
 
 
+def _process_remote_snapshot_sync(bytes_payload: bytes):
+    inference_result = run_anpr_inference(image_bytes=bytes_payload, allow_slow_ocr=True)
+    detected_plate = inference_result.get("plate", "")
+    matching_pass = _match_pass_supabase(normalize_plate_string(detected_plate)) if detected_plate else None
+    pass_dict = _serialize_pass_dict(matching_pass)
+    return inference_result, matching_pass, pass_dict
+
+
 @router.post("/remote-frame")
 async def upload_remote_phone_frame(
     file: Optional[UploadFile] = File(None),
@@ -764,7 +812,8 @@ async def upload_remote_phone_frame(
     Receives camera frames wirelessly from the Android app or phone browser.
     - For live_stream with run_anpr=False: saves frame immediately (<5ms) for smooth ~8-12 FPS
       MJPEG video and schedules non-blocking Fast-ALPR inference in the background.
-    - For single snapshots (run_anpr=True): runs full ANPR immediately and returns detection.
+    - For single snapshots (run_anpr=True): runs full ANPR in worker threadpool without stalling
+      health/status requests and returns detection.
     """
     global latest_remote_frame
     if current_user and current_user.role not in ("camera", "guard", "admin"):
@@ -812,7 +861,8 @@ async def upload_remote_phone_frame(
             "detected_plate": cached.get("detected_plate") or "",
             "confidence": cached.get("confidence") or 0.0,
             "processing_time_ms": cached.get("processing_time_ms") or 0.0,
-            "model_name": cached.get("model_name") or "Fast-ALPR Live",
+            "model_name": cached.get("model_name") or "ANPR Live",
+            "engine_used": cached.get("engine_used") or "none",
             "pass_found": bool(cached.get("pass_found")),
             "visitor_name": cached.get("visitor_name"),
             "flat_number": cached.get("flat_number"),
@@ -820,15 +870,17 @@ async def upload_remote_phone_frame(
             "message": "Live frame ingested",
         }
 
-    # ── Synchronous Path for Explicit Snapshots ──
+    # ── Offloaded Snapshot Inference Path (Non-blocking event loop) ──
     b64_preview = f"data:image/jpeg;base64,{base64.b64encode(raw_bytes).decode('utf-8')}"
     latest_remote_frame["preview_base64"] = b64_preview
 
-    inference_result = run_anpr_inference(image_bytes=raw_bytes, allow_slow_ocr=True)
+    inference_result, matching_pass, pass_dict = await run_in_threadpool(
+        _process_remote_snapshot_sync, raw_bytes
+    )
     detected_plate = inference_result.get("plate", "")
-    matching_pass = _match_pass_for_plate(db, detected_plate)
-    pass_dict = _serialize_pass_dict(matching_pass)
+    engine_used = inference_result.get("engine_used", "none")
     pass_found = pass_dict is not None
+    flat_num = pass_dict["resident"]["flat_number"] if (pass_dict and pass_dict.get("resident")) else None
 
     latest_remote_frame["consumed"] = False
     latest_remote_frame["detection"] = {
@@ -837,22 +889,23 @@ async def upload_remote_phone_frame(
         "confidence": inference_result["confidence"],
         "processing_time_ms": inference_result["processing_time_ms"],
         "model_name": inference_result["model_name"],
+        "engine_used": engine_used,
         "plate_image_data": inference_result.get("preview_base64") or b64_preview,
         "pass_found": pass_found,
         "visitor_pass": pass_dict,
         "visitor_name": pass_dict["visitor_name"] if pass_dict else None,
-        "flat_number": pass_dict["resident"]["flat_number"] if (pass_dict and pass_dict.get("resident")) else None,
+        "flat_number": flat_num,
         "pass_id": pass_dict["id"] if pass_dict else None,
     }
 
     if detected_plate:
         message = (
-            f"Plate {detected_plate} detected! Active Visitor Pass found (#{matching_pass.id})."
+            f"Plate {detected_plate} detected! Active Visitor Pass found (#{pass_dict['id']})."
             if pass_found
             else f"Plate {detected_plate} detected. Sent to laptop gate terminal."
         )
     else:
-        message = "No valid license plate recognized in this snapshot. Please frame the plate clearly."
+        message = inference_result.get("error_detail") or "No valid license plate recognized in this snapshot. Please frame the plate clearly."
 
     return {
         "success": bool(detected_plate),
@@ -863,11 +916,12 @@ async def upload_remote_phone_frame(
         "confidence": inference_result["confidence"],
         "processing_time_ms": inference_result["processing_time_ms"],
         "model_name": inference_result["model_name"],
+        "engine_used": engine_used,
         "pass_found": pass_found,
-        "visitor_name": matching_pass.visitor_name if matching_pass else None,
-        "flat_number": matching_pass.resident.flat_number if (matching_pass and matching_pass.resident) else None,
-        "purpose": matching_pass.purpose if matching_pass else None,
-        "pass_id": matching_pass.id if matching_pass else None,
+        "visitor_name": pass_dict["visitor_name"] if pass_dict else None,
+        "flat_number": flat_num,
+        "purpose": pass_dict["purpose"] if pass_dict else None,
+        "pass_id": pass_dict["id"] if pass_dict else None,
         "message": message,
         "preview_base64": inference_result.get("preview_base64") or b64_preview,
     }
@@ -986,6 +1040,7 @@ def process_latest_remote_frame(
             plate_image_data=cached.get("plate_image_data") or latest_remote_frame.get("preview_base64"),
             pass_found=pass_found,
             visitor_pass=matching_pass,
+            engine_used=cached.get("engine_used", "none"),
         )
 
     # Otherwise run inference directly
@@ -1000,10 +1055,11 @@ def process_latest_remote_frame(
             confidence=0.0,
             processing_time_ms=inference_result["processing_time_ms"],
             model_name=inference_result["model_name"],
-            message="No vehicle license plate detected in the phone photo. Please take a closer snapshot of the license plate.",
+            message=inference_result.get("error_detail") or "No vehicle license plate detected in the phone photo. Please take a closer snapshot of the license plate.",
             plate_image_data=latest_remote_frame.get("preview_base64"),
             pass_found=False,
             visitor_pass=None,
+            engine_used=inference_result.get("engine_used", "none"),
         )
 
     matching_pass = _match_pass_supabase(clean_detected)
@@ -1025,6 +1081,7 @@ def process_latest_remote_frame(
         plate_image_data=inference_result.get("preview_base64") or latest_remote_frame.get("preview_base64"),
         pass_found=pass_found,
         visitor_pass=matching_pass,
+        engine_used=inference_result.get("engine_used", "none"),
     )
 
 

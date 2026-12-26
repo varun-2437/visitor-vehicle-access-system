@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import ThemeToggle from "./ThemeToggle";
 import LiveClock from "./LiveClock";
@@ -7,79 +7,146 @@ import vmsLogo from "../assets/vms_logo.svg";
 import API from "../api";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../supabaseConfig";
 
+async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export default function Navbar() {
   const navigate = useNavigate();
   const location = useLocation();
   const user = JSON.parse(localStorage.getItem("user") || "null");
   const [dbActive, setDbActive] = useState(null);
   const [backendActive, setBackendActive] = useState(null);
-  const [anprActive, setAnprActive] = useState(null);
+  const [ec2Info, setEc2Info] = useState({ reachable: null, latencyMs: null, configured: true });
+  const [hfInfo, setHfInfo] = useState({ reachable: null, latencyMs: null, configured: true });
+  const [localAnprActive, setLocalAnprActive] = useState(false);
+  const [activeEngine, setActiveEngine] = useState("checking");
   const [picoActive, setPicoActive] = useState(null);
+  const [lastChecked, setLastChecked] = useState("");
   const [statusOpen, setStatusOpen] = useState(false);
   const [checkingAll, setCheckingAll] = useState(false);
+  const checkingRef = useRef(false);
+  const dropdownRef = useRef(null);
   const isVercel = typeof window !== "undefined" && window.location.hostname.includes("vercel.app");
   const [showPwdModal, setShowPwdModal] = useState(false);
   const [pwdForm, setPwdForm] = useState({ current: "", next: "", confirm: "" });
   const [pwdStatus, setPwdStatus] = useState({ type: "", text: "" });
   const [pwdSaving, setPwdSaving] = useState(false);
 
-  const checkAllServices = async () => {
+  const checkAllServices = async (wake = false) => {
+    if (checkingRef.current && !wake) return;
+    checkingRef.current = true;
     setCheckingAll(true);
     const base = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
+    const netTimeout = wake ? 14000 : 8000;
 
-    const dbPromise = fetch(`${SUPABASE_URL}/rest/v1/rpc/vvas_api_get_stats`, {
-      method: "POST",
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-        "Content-Type": "application/json",
+    const dbPromise = fetchWithTimeout(
+      `${SUPABASE_URL}/rest/v1/rpc/vvas_api_get_stats`,
+      {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: "{}",
       },
-      body: "{}",
-    })
+      6000
+    )
       .then((res) => setDbActive(res.ok))
       .catch(() => setDbActive(false));
 
-    const backendPromise = fetch(`${base}/api/anpr/network-info`)
+    const backendPromise = fetchWithTimeout(
+      `${base}/api/anpr/network-info${wake ? "?wake=true" : ""}`,
+      {},
+      netTimeout
+    )
       .then(async (res) => {
         setBackendActive(res.ok);
         if (res.ok) {
           const data = await res.json().catch(() => ({}));
-          if (data.plate_reader_reachable) {
-            setAnprActive(true);
-          } else {
-            // Check local plate-reader fallback if running on Mac/LAN
-            fetch("http://127.0.0.1:7860/", { method: "GET" })
-              .then((r) => setAnprActive(r.ok))
-              .catch(() => setAnprActive(false));
+          const ec2Up = Boolean(data.ec2_reachable);
+          const hfUp = Boolean(data.hf_reachable);
+          setEc2Info({
+            reachable: ec2Up,
+            latencyMs: data.ec2_latency_ms ?? null,
+            configured: data.ec2_configured ?? true,
+          });
+          setHfInfo({
+            reachable: hfUp,
+            latencyMs: data.hf_latency_ms ?? null,
+            configured: data.hf_configured ?? true,
+          });
+
+          let localUp = false;
+          if (!ec2Up && !hfUp && typeof window !== "undefined" && ["localhost", "127.0.0.1"].includes(window.location.hostname)) {
+            localUp = await fetchWithTimeout("http://127.0.0.1:7860/", { method: "GET" }, 1800)
+              .then((r) => r.ok)
+              .catch(() => false);
           }
+          setLocalAnprActive(localUp);
+          setActiveEngine(ec2Up ? "ec2" : hfUp ? "hf_fallback" : localUp ? "local" : "none");
         } else {
-          setAnprActive(false);
+          setEc2Info({ reachable: false, latencyMs: null, configured: true });
+          setHfInfo({ reachable: false, latencyMs: null, configured: true });
+          setLocalAnprActive(false);
+          setActiveEngine("none");
         }
       })
       .catch(() => {
         setBackendActive(false);
-        setAnprActive(false);
+        setEc2Info({ reachable: false, latencyMs: null, configured: true });
+        setHfInfo({ reachable: false, latencyMs: null, configured: true });
+        setLocalAnprActive(false);
+        setActiveEngine("none");
       });
 
-    const picoPromise = fetch(`${base}/api/anpr/ultrasonic-status`)
+    const picoPromise = fetchWithTimeout(`${base}/api/anpr/ultrasonic-status`, {}, 5000)
       .then(async (res) => {
         if (!res.ok) return setPicoActive(false);
         const data = await res.json().catch(() => ({}));
-        const bridgeAlive = data.bridge_seconds_ago !== null && data.bridge_seconds_ago !== undefined && data.bridge_seconds_ago <= 35;
-        const ultraAlive = data.seconds_ago !== null && data.seconds_ago !== undefined && data.seconds_ago <= 35;
-        setPicoActive(bridgeAlive || ultraAlive);
+        const bridgeAlive =
+          data.bridge_seconds_ago !== null &&
+          data.bridge_seconds_ago !== undefined &&
+          data.bridge_seconds_ago <= 35;
+        const ultraAlive =
+          data.seconds_ago !== null &&
+          data.seconds_ago !== undefined &&
+          data.seconds_ago <= 35;
+        setPicoActive(Boolean(data.bridge_connected) || bridgeAlive || ultraAlive);
       })
       .catch(() => setPicoActive(false));
 
     await Promise.allSettled([dbPromise, backendPromise, picoPromise]);
+    setLastChecked(
+      new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    );
+    checkingRef.current = false;
     setCheckingAll(false);
   };
 
   useEffect(() => {
-    checkAllServices();
-    const t = setInterval(checkAllServices, 20000);
+    checkAllServices(false);
+    const t = setInterval(() => checkAllServices(false), 15000);
     return () => clearInterval(t);
   }, []);
+
+  useEffect(() => {
+    if (!statusOpen) return;
+    const handleOutside = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setStatusOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [statusOpen]);
 
   const handleLogout = () => {
     if (window.confirm("Are you sure you want to log out?")) {
@@ -139,22 +206,99 @@ export default function Navbar() {
       <div className="navbar-center" style={{ display: "flex", alignItems: "center", gap: "10px", position: "relative" }}>
         <LiveClock />
         {(() => {
+          const ec2OrLocalUp = ec2Info.reachable === true || localAnprActive;
+          const anyAnprUp = ec2OrLocalUp || hfInfo.reachable === true;
           const services = [
-            { name: "Supabase DB", state: dbActive, activeText: "Active", offlineText: "Offline" },
-            { name: "Vercel Frontend", state: isVercel ? true : null, activeText: "Active", offlineText: "Local" },
-            { name: "Railway Backend", state: backendActive, activeText: "Active", offlineText: "Sleeping / Offline" },
-            { name: "ANPR Model (YOLO11l + TrOCR)", state: anprActive, activeText: "Ready", offlineText: "Offline / Local Only" },
-            { name: "Pico Hardware Bridge", state: picoActive, activeText: "Connected", offlineText: "Idle / Disconnected" },
+            {
+              name: "Supabase DB",
+              state: dbActive,
+              tone: dbActive === true ? "green" : dbActive === null ? "muted" : "red",
+              text: dbActive === true ? "Active" : dbActive === null ? "Checking..." : "Offline",
+            },
+            {
+              name: "Vercel Frontend",
+              state: true,
+              tone: isVercel ? "green" : "amber",
+              text: isVercel ? "Active" : "Local Dev",
+            },
+            {
+              name: "Railway Backend",
+              state: backendActive,
+              tone: backendActive === true ? "green" : backendActive === null ? "muted" : "red",
+              text: backendActive === true ? "Active" : backendActive === null ? "Checking..." : "Sleeping / Offline",
+            },
+            {
+              name: "ANPR Primary (AWS EC2)",
+              state: ec2OrLocalUp,
+              tone: ec2OrLocalUp
+                ? "green"
+                : ec2Info.reachable === null
+                ? "muted"
+                : hfInfo.reachable
+                ? "amber"
+                : "red",
+              text: ec2Info.reachable === true
+                ? `Active${ec2Info.latencyMs != null ? ` (${ec2Info.latencyMs}ms)` : ""}`
+                : localAnprActive
+                ? "Local (:7860)"
+                : ec2Info.reachable === null
+                ? "Checking..."
+                : "Paused / Off",
+            },
+            {
+              name: "ANPR Backup (HF Space)",
+              state: hfInfo.reachable,
+              tone: hfInfo.reachable === true ? "green" : hfInfo.reachable === null ? "muted" : "red",
+              text: hfInfo.reachable === true
+                ? `${ec2Info.reachable ? "Standby" : "Active Fallback"}${hfInfo.latencyMs != null ? ` (${hfInfo.latencyMs}ms)` : ""}`
+                : hfInfo.reachable === null
+                ? "Checking..."
+                : "Sleeping / Offline",
+            },
+            {
+              name: "Pico Hardware Bridge",
+              state: picoActive,
+              tone: picoActive === true ? "green" : picoActive === null ? "muted" : "amber",
+              text: picoActive === true ? "Connected" : picoActive === null ? "Checking..." : "Idle / Disconnected",
+            },
           ];
           const onlineCount = services.filter((s) => s.state === true).length;
           const totalCount = services.length;
-          const allGood = onlineCount === totalCount;
-          const pillBg = allGood ? "rgba(16,185,129,0.12)" : onlineCount >= 2 ? "rgba(245,158,11,0.12)" : "rgba(239,68,68,0.12)";
-          const pillColor = allGood ? "#059669" : onlineCount >= 2 ? "#d97706" : "#dc2626";
-          const pillBorder = allGood ? "rgba(16,185,129,0.3)" : onlineCount >= 2 ? "rgba(245,158,11,0.3)" : "rgba(239,68,68,0.3)";
+          const coreCloudReady = dbActive === true && backendActive === true && anyAnprUp;
+          const pillTone = onlineCount === totalCount && coreCloudReady
+            ? "green"
+            : coreCloudReady
+            ? "amber"
+            : dbActive || backendActive
+            ? "amber"
+            : "red";
+          const pillBg =
+            pillTone === "green"
+              ? "rgba(16,185,129,0.12)"
+              : pillTone === "amber"
+              ? "rgba(245,158,11,0.12)"
+              : "rgba(239,68,68,0.12)";
+          const pillColor =
+            pillTone === "green" ? "#059669" : pillTone === "amber" ? "#d97706" : "#dc2626";
+          const pillBorder =
+            pillTone === "green"
+              ? "rgba(16,185,129,0.3)"
+              : pillTone === "amber"
+              ? "rgba(245,158,11,0.3)"
+              : "rgba(239,68,68,0.3)";
+          const engineSummary =
+            activeEngine === "ec2"
+              ? "Active Engine: AWS EC2"
+              : activeEngine === "hf_fallback"
+              ? "Active Engine: HF Backup (EC2 Off)"
+              : activeEngine === "local"
+              ? "Active Engine: Local Mac (:7860)"
+              : activeEngine === "checking"
+              ? "Checking cloud engines..."
+              : "No cloud ANPR engine reachable";
 
           return (
-            <div style={{ position: "relative" }}>
+            <div ref={dropdownRef} style={{ position: "relative" }}>
               <button
                 type="button"
                 onClick={() => setStatusOpen((v) => !v)}
@@ -170,6 +314,7 @@ export default function Navbar() {
                   background: pillBg,
                   color: pillColor,
                   border: `1px solid ${pillBorder}`,
+                  whiteSpace: "nowrap",
                 }}
               >
                 <span>● {onlineCount}/{totalCount} Online</span>
@@ -182,7 +327,7 @@ export default function Navbar() {
                     position: "absolute",
                     top: "calc(100% + 8px)",
                     right: 0,
-                    minWidth: "270px",
+                    minWidth: "305px",
                     background: "var(--bg-card, #ffffff)",
                     border: "1px solid var(--border, #e2e8f0)",
                     borderRadius: "12px",
@@ -191,24 +336,34 @@ export default function Navbar() {
                     zIndex: 1000,
                   }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                    <strong style={{ fontSize: "12px", color: "var(--text-primary, #0f172a)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                    <strong style={{ fontSize: "12.5px", color: "var(--text-primary, #0f172a)" }}>
                       System Health ({onlineCount}/{totalCount})
                     </strong>
                     <button
                       type="button"
-                      onClick={checkAllServices}
+                      onClick={() => checkAllServices(true)}
                       disabled={checkingAll}
                       className="btn btn-outline btn-sm"
                       style={{ fontSize: "11px", padding: "3px 8px" }}
                     >
-                      {checkingAll ? "Waking..." : "↻ Refresh / Wake"}
+                      {checkingAll ? "Waking..." : "Refresh / Wake"}
                     </button>
+                  </div>
+                  <div style={{ fontSize: "11px", color: "var(--text-muted, #64748b)", marginBottom: "8px", display: "flex", justifyContent: "space-between", gap: "8px" }}>
+                    <span>{engineSummary}</span>
+                    {lastChecked && <span>{lastChecked}</span>}
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                     {services.map((s) => {
-                      const dotColor = s.state === true ? "#10b981" : s.state === null ? "#64748b" : "#ef4444";
-                      const label = s.state === true ? s.activeText : s.state === null ? (s.name === "Vercel Frontend" ? "Local" : "Checking...") : s.offlineText;
+                      const dotColor =
+                        s.tone === "green"
+                          ? "#10b981"
+                          : s.tone === "amber"
+                          ? "#d97706"
+                          : s.tone === "red"
+                          ? "#ef4444"
+                          : "#64748b";
                       return (
                         <div
                           key={s.name}
@@ -220,12 +375,15 @@ export default function Navbar() {
                             padding: "5px 8px",
                             borderRadius: "8px",
                             background: "var(--bg-muted, rgba(148,163,184,0.08))",
+                            gap: "8px",
                           }}
                         >
                           <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontWeight: 600 }}>
                             <span style={{ color: dotColor }}>●</span> {s.name}
                           </span>
-                          <span style={{ fontSize: "11px", fontWeight: 700, color: dotColor }}>{label}</span>
+                          <span style={{ fontSize: "11px", fontWeight: 700, color: dotColor, whiteSpace: "nowrap" }}>
+                            {checkingAll && s.state === null ? "Checking..." : s.text}
+                          </span>
                         </div>
                       );
                     })}

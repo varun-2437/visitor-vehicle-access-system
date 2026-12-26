@@ -363,10 +363,10 @@ class LiveCameraStreamFragment : Fragment() {
                         else -> 2
                     }
                     currentSnapPct = (currentSnapPct + step).coerceAtMost(92)
-                    val label = if (currentSnapPct < 48) {
-                        "2/3 Uploading frame to ANPR server..."
-                    } else {
-                        "3/3 Recognizing plate (YOLO11l + TrOCR)..."
+                    val label = when {
+                        currentSnapPct < 48 -> "2/3 Uploading frame to ANPR server..."
+                        currentSnapPct < 78 -> "3/3 Recognizing plate (YOLO11l + TrOCR)..."
+                        else -> "3/3 Waiting for active engine response..."
                     }
                     binding.tvAnprProgressStage.text = label
                     binding.tvAnprProgressPct.text = "$currentSnapPct%"
@@ -453,20 +453,30 @@ class LiveCameraStreamFragment : Fragment() {
                 if (res.detectedPlate.isNotBlank()) {
                     binding.layoutLivePlateOverlay.visibility = View.VISIBLE
                     val conf = (res.confidence * 100).toInt()
+                    val engineBadge = when (res.engineUsed) {
+                        "hf_fallback" -> "HF Backup"
+                        "ec2" -> "EC2"
+                        else -> ""
+                    }
                     binding.tvDetectedPlateOverlay.text = "${res.detectedPlate} • $conf%"
                     binding.tvDetectedPlateSub.setTextColor(Color.parseColor("#E2E8F0"))
                     binding.tvDetectedPlateSub.text = if (res.passFound) {
                         "Pass #VP-%05d (%s)".format(res.passId ?: 0, res.visitorName ?: "Visitor")
+                    } else if (engineBadge.isNotEmpty()) {
+                        "Recognized via $engineBadge • Sent to Web Terminal"
                     } else {
                         "Recognized • Sent to Web ANPR Terminal"
                     }
                     if (runAnprNow) {
-                        finishSnapProgress("Detected ${res.detectedPlate} ($conf%)")
+                        val suffix = if (engineBadge.isNotEmpty()) " ($engineBadge)" else ""
+                        finishSnapProgress("Detected ${res.detectedPlate} ($conf%)$suffix")
                     }
                 } else if (runAnprNow) {
                     binding.layoutLivePlateOverlay.visibility = View.VISIBLE
                     binding.tvDetectedPlateOverlay.text = "NO PLATE DETECTED"
-                    binding.tvDetectedPlateSub.text = "Move closer with clear lighting and tap Snap"
+                    binding.tvDetectedPlateSub.text = res.message.ifBlank {
+                        "Move closer with clear lighting and tap Snap"
+                    }
                     binding.tvDetectedPlateSub.setTextColor(Color.parseColor("#FBBF24"))
                     finishSnapProgress("No plate found in frame")
                 }
@@ -474,11 +484,24 @@ class LiveCameraStreamFragment : Fragment() {
                 if (_binding != null) {
                     if (runAnprNow) {
                         stopSnapProgress()
-                        binding.cardAnprProgress.visibility = View.GONE
                         binding.btnSnapOnce.isEnabled = true
                         binding.btnSnapOnce.text = "Snap"
+                        val errMsg = if (e is java.net.SocketTimeoutException) {
+                            "Timed out waiting for ANPR — engine may be waking; tap Snap again"
+                        } else {
+                            "Scan failed — check System Health & tap Snap again"
+                        }
+                        binding.tvAnprProgressStage.text = errMsg
+                        binding.tvAnprProgressPct.text = "Retry"
+                        progressHandler.postDelayed({
+                            if (_binding != null && !snapRequested.get()) {
+                                binding.cardAnprProgress.visibility = View.GONE
+                            }
+                        }, 2200L)
+                        Toast.makeText(ctx, errMsg, Toast.LENGTH_LONG).show()
+                    } else {
+                        setUiState(StreamState.RECONNECTING, "Unable to reach ANPR backend — retrying...")
                     }
-                    setUiState(StreamState.RECONNECTING, "Unable to reach ANPR backend — retrying...")
                 }
             } finally {
                 isUploadingFrame.set(false)

@@ -405,7 +405,7 @@ export default function ANPRScannerSegment({
               ? {
                   pct: Math.min(50, uploadPct),
                   label: uploadPct >= 48 ? "Running YOLO11l + TrOCR ANPR model..." : "Uploading snapshot to Railway backend...",
-                  detail: uploadPct >= 48 ? "Processing on EC2 model server..." : `Uploaded ${Math.round((evt.loaded / evt.total) * 100)}%`,
+                  detail: uploadPct >= 48 ? "Analyzing plate on active ANPR engine..." : `Uploaded ${Math.round((evt.loaded / evt.total) * 100)}%`,
                 }
               : prev
           );
@@ -1098,7 +1098,15 @@ export default function ANPRScannerSegment({
                     Source: <strong>{detectedResult.source || "Camera Feed"}</strong>
                   </span>
                   <span>
-                    Model: <strong>{detectedResult.model_name}</strong>
+                    Model:{" "}
+                    <strong>
+                      {detectedResult.model_name}
+                      {detectedResult.engine_used === "ec2"
+                        ? " (AWS EC2)"
+                        : detectedResult.engine_used === "hf_fallback" && !String(detectedResult.model_name || "").includes("HF Backup")
+                        ? " (HF Backup)"
+                        : ""}
+                    </strong>
                   </span>
                   <span>
                     Confidence: <strong>{Math.round(detectedResult.confidence * 100)}%</strong>

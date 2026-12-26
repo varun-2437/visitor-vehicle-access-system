@@ -1030,6 +1030,7 @@ code, kbd, pre, samp {
   .navbar {
     padding: 10px 12px;
     gap: 8px;
+    flex-wrap: wrap;
   }
 
   .navbar-brand {
@@ -1040,7 +1041,7 @@ code, kbd, pre, samp {
     height: 28px;
   }
 
-  .navbar-center {
+  .live-clock {
     display: none;
   }
 

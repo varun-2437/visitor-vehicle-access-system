@@ -147,6 +147,7 @@ data class RemoteFrameUploadResponse(
     val confidence: Float = 0f,
     @SerializedName("processing_time_ms") val processingTimeMs: Float = 0f,
     @SerializedName("model_name") val modelName: String = "",
+    @SerializedName("engine_used") val engineUsed: String? = null,
     @SerializedName("pass_found") val passFound: Boolean = false,
     @SerializedName("visitor_name") val visitorName: String? = null,
     @SerializedName("flat_number") val flatNumber: String? = null,

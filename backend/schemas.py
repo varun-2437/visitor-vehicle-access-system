@@ -118,6 +118,7 @@ class ANPRDetectResponse(BaseModel):
     plate_image_data: Optional[str] = None
     pass_found: bool = False
     visitor_pass: Optional[VisitorPassResponse] = None
+    engine_used: Optional[str] = None
 
 
 class ANPRLogRequest(BaseModel):
