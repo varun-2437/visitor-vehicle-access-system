@@ -28,7 +28,7 @@ object ApiClient {
                 val original = chain.request()
                 val path = original.url.encodedPath
 
-                // Route /api/anpr/* calls directly to the LAN FastAPI Camera Server (Option A)
+                // Route /api/anpr/* calls directly to Railway FastAPI server
                 if (path.contains("/api/anpr/")) {
                     val camBase = sessionManager.cameraServerUrl.trimEnd('/')
                     val query = original.url.encodedQuery?.let { "?$it" } ?: ""
@@ -38,6 +38,9 @@ object ApiClient {
                         .header("User-Agent", "VVAS-Android-Client/2.0")
                     sessionManager.authToken?.let { token ->
                         camReqBuilder.header("Authorization", "Bearer $token")
+                    }
+                    sessionManager.currentUser?.id?.let { uid ->
+                        camReqBuilder.header("X-VVAS-User-Id", uid.toString())
                     }
                     return@Interceptor chain.proceed(camReqBuilder.build())
                 }
@@ -198,6 +201,21 @@ object ApiClient {
                         path.endsWith("/api/admin/logs") || path.endsWith("/api/qr/today-logs") -> {
                             "vvas_api_get_logs" to JSONObject().apply {
                                 put("p_all_time", true)
+                            }
+                        }
+                        path.endsWith("/api/permanent-vehicles") && original.method.equals("GET", true) -> {
+                            "vvas_list_permanent_vehicles" to JSONObject().apply {
+                                put("p_role", JSONObject.NULL)
+                            }
+                        }
+                        path.contains("/api/permanent-vehicles/") && path.endsWith("/log-access") && original.method.equals("POST", true) -> {
+                            val permId = path.split("/").dropLast(1).lastOrNull()?.toIntOrNull() ?: 0
+                            val src = readBodyJson()
+                            "vvas_log_permanent_vehicle_access" to JSONObject().apply {
+                                put("p_id", permId)
+                                put("p_action", src.optString("action", "exit"))
+                                put("p_scanned_by", currentUserId)
+                                put("p_access_method", src.optString("access_method", "manual"))
                             }
                         }
                         path.endsWith("/api/rfid/tags") && original.method.equals("GET", true) -> {

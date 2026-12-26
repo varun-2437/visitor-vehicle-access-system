@@ -18,7 +18,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Optional, List
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File, Form
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from fastapi.security import OAuth2PasswordBearer
@@ -112,19 +112,22 @@ from schemas import (
     QRVerifyResponse,
     VisitorPassResponse,
 )
-from auth import require_role
+from auth import require_role, resolve_supabase_user
 from routes.qr import generate_qr_code_file
 
-router = APIRouter(prefix="/api/anpr", tags=["ANPR AI Model"])
+router = APIRouter(prefix="/api/anpr", tags=["ANPR Plate Recognition"])
 optional_oauth2 = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 
 
 def get_optional_user(
+    request: Request,
     token: Optional[str] = Depends(optional_oauth2),
     db: Session = Depends(get_db),
 ) -> Optional[User]:
     if not token:
         return None
+    if token == "vvas-supabase-session" or token.startswith("supabase-"):
+        return resolve_supabase_user(request, token, cache_ttl=15.0)
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         username: str = payload.get("sub")
@@ -1119,10 +1122,11 @@ def fetch_ip_stream_frame(
             confidence=0.0,
             processing_time_ms=inference_result["processing_time_ms"],
             model_name=inference_result["model_name"],
-            message="No vehicle license plate detected in the IP camera snapshot.",
+            message=inference_result.get("error_detail") or "No vehicle license plate detected in the IP camera snapshot.",
             plate_image_data=inference_result.get("preview_base64"),
             pass_found=False,
             visitor_pass=None,
+            engine_used=inference_result.get("engine_used", "none"),
         )
 
     matching_pass = _match_pass_supabase(clean_detected)
@@ -1139,6 +1143,7 @@ def fetch_ip_stream_frame(
         plate_image_data=inference_result.get("preview_base64"),
         pass_found=pass_found,
         visitor_pass=matching_pass,
+        engine_used=inference_result.get("engine_used", "none"),
     )
 
 

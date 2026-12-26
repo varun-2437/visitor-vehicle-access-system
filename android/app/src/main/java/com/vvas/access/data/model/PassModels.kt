@@ -127,9 +127,23 @@ data class ANPRDetectResponse(
     val confidence: Float = 0f,
     @SerializedName("processing_time_ms") val processingTimeMs: Float = 0f,
     @SerializedName("model_name") val modelName: String = "",
+    @SerializedName("engine_used") val engineUsed: String? = null,
     val message: String = "",
     @SerializedName("plate_image_data") val plateImageData: String? = null,
     @SerializedName("pass_found") val passFound: Boolean = false
+)
+
+data class PermanentVehicleItem(
+    val id: Int = 0,
+    @SerializedName("owner_name") val ownerName: String? = null,
+    @SerializedName("owner_role") val ownerRole: String? = "parent",
+    @SerializedName("vehicle_number") val vehicleNumber: String? = null,
+    @SerializedName("student_or_dept") val studentOrDept: String? = null,
+    @SerializedName("flat_number") val flatNumber: String? = null,
+    @SerializedName("last_status") val lastStatus: String? = "outside",
+    @SerializedName("last_scanned_at") val lastScannedAt: String? = null,
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("valid_until") val validUntil: String? = null
 )
 
 data class QRVerifyResponse(

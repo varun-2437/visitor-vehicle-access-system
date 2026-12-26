@@ -215,9 +215,36 @@ class PassDetailDialog(
         dialogScope.launch {
             try {
                 val api = ApiClient.getService(context)
-                val res = api.markPassExit(currentPass.id)
-                if (res.valid) {
-                    Toast.makeText(context, res.message.ifBlank { "Vehicle marked as exited!" }, Toast.LENGTH_SHORT).show()
+                val token = currentPass.qrToken.orEmpty()
+                val (valid, msg) = when {
+                    currentPass.id <= -100000 || token.startsWith("PERM-") -> {
+                        val permId = if (token.startsWith("PERM-")) {
+                            token.removePrefix("PERM-").toIntOrNull() ?: ((-currentPass.id) - 100000)
+                        } else {
+                            (-currentPass.id) - 100000
+                        }
+                        withContext(Dispatchers.IO) {
+                            api.logPermanentVehicleAccess(
+                                permId,
+                                mapOf("action" to "exit", "access_method" to "manual")
+                            )
+                        }
+                        true to "Permanent vehicle ${currentPass.vehicleNumber ?: ""} marked as exited!"
+                    }
+                    currentPass.id < 0 && token.startsWith("RFID-") -> {
+                        val uid = token.removePrefix("RFID-")
+                        val res = withContext(Dispatchers.IO) {
+                            api.verifyRfid(com.vvas.access.data.model.VerifyRfidRequest(uid, "exit"))
+                        }
+                        res.granted to res.message.ifBlank { "RFID vehicle marked as exited!" }
+                    }
+                    else -> {
+                        val res = api.markPassExit(currentPass.id)
+                        res.valid to res.message.ifBlank { "Vehicle marked as exited!" }
+                    }
+                }
+                if (valid) {
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     launch(Dispatchers.IO) {
                         runCatching {
                             api.triggerGateOpen(
@@ -232,7 +259,7 @@ class PassDetailDialog(
                     onExitMarked?.invoke()
                     dismiss()
                 } else {
-                    Toast.makeText(context, res.message.ifBlank { "Could not mark exit" }, Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, msg.ifBlank { "Could not mark exit" }, Toast.LENGTH_LONG).show()
                     binding.btnMarkExitDialog.isEnabled = true
                     binding.btnMarkExitDialog.text = "Mark Vehicle as Exited"
                 }

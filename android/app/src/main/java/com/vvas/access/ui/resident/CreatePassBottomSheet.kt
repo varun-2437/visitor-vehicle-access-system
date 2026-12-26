@@ -230,8 +230,13 @@ class CreatePassBottomSheet(
                     binding.etVehicleNumber.setText(cleanPlate)
 
                     val confPercent = (anprResponse.confidence * 100).toInt()
+                    val via = when (anprResponse.engineUsed) {
+                        "hf_fallback" -> " • HF Backup"
+                        "ec2" -> " • EC2"
+                        else -> ""
+                    }
                     binding.tvAnprSuccessBadge.text =
-                        "ANPR Detected: $cleanPlate ($confPercent% Confidence)"
+                        "ANPR Detected: $cleanPlate ($confPercent% Confidence$via)"
                     binding.tvAnprSuccessBadge.visibility = View.VISIBLE
                     Toast.makeText(requireContext(), "Plate $cleanPlate detected!", Toast.LENGTH_SHORT).show()
                 } else {

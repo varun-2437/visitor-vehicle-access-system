@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { Html5Qrcode } from "html5-qrcode";
-import API from "../api";
+import API, { resolveAssetUrl } from "../api";
 import Navbar from "../components/Navbar";
 import Toast from "../components/Toast";
 import CampusSketchBG from "../components/CampusSketchBG";
@@ -185,19 +185,28 @@ export default function GuardDashboard() {
         params.all_time = true;
       }
 
-      const [passesRes, logsRes, rfidRes] = await Promise.all([
+      const [passesRes, logsRes, rfidRes, permRes] = await Promise.all([
         API.get("/api/qr/today-passes", { params }),
         API.get("/api/qr/today-logs", { params }),
         API.get("/api/rfid/tags").catch(() => ({ data: [] })),
+        API.get("/api/permanent-vehicles").catch(() => ({ data: [] })),
       ]);
       setTodayPasses(passesRes.data);
       setTodayLogs(logsRes.data);
       const rfidTags = Array.isArray(rfidRes?.data) ? rfidRes.data : [];
-      setInsideRfidPasses(
-        rfidTags
-          .filter((t) => (t.last_status || "").toLowerCase() === "inside")
-          .map((t) => ({
+      const permVehicles = Array.isArray(permRes?.data) ? permRes.data : [];
+      const mergedInside = [];
+      const seenPlates = new Set();
+
+      rfidTags
+        .filter((t) => (t.last_status || "").toLowerCase() === "inside")
+        .forEach((t) => {
+          const plate = (t.vehicle_number || "").toUpperCase();
+          if (plate) seenPlates.add(plate);
+          mergedInside.push({
             id: -t.id,
+            _tagUid: t.tag_uid,
+            qr_token: `RFID-${t.tag_uid}`,
             visitor_name: `${t.owner_name} (RFID: ${t.tag_uid})`,
             vehicle_number: t.vehicle_number,
             purpose: `Pre-Registered ${t.role_label || "RFID"}`,
@@ -205,8 +214,34 @@ export default function GuardDashboard() {
             created_at: t.last_scanned_at || t.created_at,
             expires_at: null,
             resident: { full_name: t.owner_name, flat_number: t.flat_or_dept || "RFID Tag" },
-          }))
-      );
+          });
+        });
+
+      permVehicles
+        .filter((pv) => (pv.last_status || "").toLowerCase() === "inside")
+        .forEach((pv) => {
+          const plate = (pv.vehicle_number || "").toUpperCase();
+          if (plate && seenPlates.has(plate)) return;
+          if (plate) seenPlates.add(plate);
+          const roleName = (pv.owner_role || "parent").toUpperCase();
+          mergedInside.push({
+            id: -100000 - pv.id,
+            _permId: pv.id,
+            qr_token: `PERM-${pv.id}`,
+            visitor_name: `${pv.owner_name || "Owner"} (Permanent ${roleName})`,
+            vehicle_number: pv.vehicle_number,
+            purpose: `Verified Permanent Vehicle (${roleName})`,
+            status: "in_campus",
+            created_at: pv.last_scanned_at || pv.created_at,
+            expires_at: pv.valid_until || null,
+            resident: {
+              full_name: pv.owner_name || "Owner",
+              flat_number: pv.student_or_dept || pv.flat_number || roleName,
+            },
+          });
+        });
+
+      setInsideRfidPasses(mergedInside);
       setVisiblePassesCount(10);
       setVisibleLogsCount(10);
     } catch (err) {
@@ -263,20 +298,47 @@ export default function GuardDashboard() {
 
   const handleMarkExit = async (passObj) => {
     try {
-      const res = await API.post(`/api/qr/passes/${passObj.id}/mark-exit`);
-      if (res.data?.valid) {
+      let ok = false;
+      let msg = "Vehicle marked as EXITED";
+      let updatedPass = null;
+
+      const tokenStr = String(passObj.qr_token || "");
+      if (passObj._permId || tokenStr.startsWith("PERM-")) {
+        const permId = passObj._permId || parseInt(tokenStr.replace("PERM-", ""), 10);
+        const res = await API.post(`/api/permanent-vehicles/${permId}/log-access`, {
+          action: "exit",
+          access_method: "manual",
+        });
+        ok = Boolean(res.data?.valid ?? true);
+        msg = res.data?.message || `Permanent vehicle ${passObj.vehicle_number || ""} marked as EXITED`;
+      } else if (passObj._tagUid || tokenStr.startsWith("RFID-")) {
+        const tagUid = passObj._tagUid || tokenStr.replace("RFID-", "");
+        const res = await API.post("/api/rfid/verify", {
+          tag_uid: tagUid,
+          action: "exit",
+        });
+        ok = Boolean(res.data?.granted);
+        msg = res.data?.message || `RFID vehicle ${passObj.vehicle_number || ""} marked as EXITED`;
+      } else {
+        const res = await API.post(`/api/qr/passes/${passObj.id}/mark-exit`);
+        ok = Boolean(res.data?.valid);
+        msg = res.data?.message || msg;
+        updatedPass = res.data?.visitor_pass || null;
+      }
+
+      if (ok) {
         API.post("/api/anpr/gate-open", {
           action: "exit",
           vehicle_number: passObj.vehicle_number || "",
           source: "manual_exit",
         }).catch(() => {});
-        setToast({ message: res.data.message || "Vehicle marked as EXITED", type: "success" });
-        if (printPass?.id === passObj.id && res.data.visitor_pass) {
-          setPrintPass(res.data.visitor_pass);
+        setToast({ message: msg, type: "success" });
+        if (printPass?.id === passObj.id && updatedPass) {
+          setPrintPass(updatedPass);
         }
         await fetchTodayData();
       } else {
-        setToast({ message: res.data?.message || "Could not mark exit", type: "error" });
+        setToast({ message: msg || "Could not mark exit", type: "error" });
       }
     } catch (err) {
       setToast({
@@ -458,7 +520,7 @@ export default function GuardDashboard() {
                   <QrTicketIcon size={18} /> Gate Pass QR Code (Generated for Exit Verification)
                 </h4>
                 <img
-                  src={scanResult.visitor_pass.qr_image_path?.startsWith("data:") || scanResult.visitor_pass.qr_image_path?.startsWith("http") ? scanResult.visitor_pass.qr_image_path : `http://${window.location.hostname}:8000${scanResult.visitor_pass.qr_image_path}`}
+                  src={resolveAssetUrl(scanResult.visitor_pass.qr_image_path)}
                   alt="Gate Pass QR Code"
                   style={{ width: "160px", height: "160px", margin: "10px auto", display: "block", borderRadius: "8px", border: "2px solid var(--border)", background: "#fff", padding: "4px" }}
                 />

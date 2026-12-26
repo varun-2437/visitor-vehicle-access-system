@@ -4,7 +4,7 @@ import ThemeToggle from "./ThemeToggle";
 import LiveClock from "./LiveClock";
 import OfflineBanner from "./OfflineBanner";
 import vmsLogo from "../assets/vms_logo.svg";
-import API from "../api";
+import API, { resolveApiBaseUrl } from "../api";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../supabaseConfig";
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
@@ -43,7 +43,7 @@ export default function Navbar() {
     if (checkingRef.current && !wake) return;
     checkingRef.current = true;
     setCheckingAll(true);
-    const base = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
+    const base = resolveApiBaseUrl();
     const netTimeout = wake ? 14000 : 8000;
 
     const dbPromise = fetchWithTimeout(

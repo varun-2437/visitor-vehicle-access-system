@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import API from "../api";
+import API, { resolveAssetUrl } from "../api";
 import Navbar from "../components/Navbar";
 import Toast from "../components/Toast";
 import CampusSketchBG from "../components/CampusSketchBG";
@@ -156,7 +156,7 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
       setMessage(msg);
       setToast({ message: msg, type: "success" });
       const qrPath = res.data.qr_image_path || "";
-      setQrImage(qrPath.startsWith("data:") || qrPath.startsWith("http") ? qrPath : `http://${window.location.hostname}:8000${qrPath}`);
+      setQrImage(resolveAssetUrl(qrPath));
       setFormData({ visitor_name: "", vehicle_number: "", purpose: "", hours_valid: 24 });
       setPrintPass(res.data);
       fetchPasses();
@@ -585,7 +585,7 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
                 <p style={{ fontSize: "0.825rem", color: "var(--text-muted)", marginBottom: "12px" }}>
                   Present this <strong>Exit QR Code</strong> to the Security Guard when the vehicle exits the campus gate.
                 </p>
-                <img src={selectedPass.qr_image_path?.startsWith("data:") || selectedPass.qr_image_path?.startsWith("http") ? selectedPass.qr_image_path : `http://${window.location.hostname}:8000${selectedPass.qr_image_path}`} alt="Exit QR Code" style={{ width: "200px", height: "200px", borderRadius: "8px", border: "2px solid var(--success-border)" }} />
+                <img src={resolveAssetUrl(selectedPass.qr_image_path)} alt="Exit QR Code" style={{ width: "200px", height: "200px", borderRadius: "8px", border: "2px solid var(--success-border)" }} />
               </div>
             ) : (selectedPass.status === "not_inside" || selectedPass.status === "approved" || selectedPass.status === "pending") ? (
               <div style={{ background: "var(--bg-input)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "16px", textAlign: "center" }}>
@@ -594,7 +594,7 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
                 <p style={{ fontSize: "0.825rem", color: "var(--text-muted)", marginBottom: "12px" }}>
                   Present this <strong>Entry QR Code</strong> to the Security Guard at the entrance gate.
                 </p>
-                <img src={selectedPass.qr_image_path?.startsWith("data:") || selectedPass.qr_image_path?.startsWith("http") ? selectedPass.qr_image_path : `http://${window.location.hostname}:8000${selectedPass.qr_image_path}`} alt="Entry QR Code" style={{ width: "200px", height: "200px", borderRadius: "8px", border: "1px solid var(--border)" }} />
+                <img src={resolveAssetUrl(selectedPass.qr_image_path)} alt="Entry QR Code" style={{ width: "200px", height: "200px", borderRadius: "8px", border: "1px solid var(--border)" }} />
               </div>
             ) : selectedPass.status === "exited" ? (
               <div style={{ background: "rgba(15, 23, 42, 0.04)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "20px", textAlign: "center" }}>

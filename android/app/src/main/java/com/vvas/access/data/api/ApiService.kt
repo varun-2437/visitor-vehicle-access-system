@@ -118,7 +118,7 @@ interface ApiService {
         @Query("all_time") allTime: Boolean? = null
     ): List<AccessLog>
 
-    // ── Fast-ALPR AI Plate Recognition & Live Phone Stream ──
+    // ── ANPR Plate Recognition & Live Phone Stream ──
     @Multipart
     @POST("api/anpr/detect-plate")
     suspend fun detectPlate(
@@ -144,6 +144,16 @@ interface ApiService {
 
     @POST("api/anpr/gate-open")
     suspend fun triggerGateOpen(
+        @Body payload: Map<String, String>
+    ): okhttp3.ResponseBody
+
+    // ── Permanent Vehicles (Parent & Faculty) ──
+    @GET("api/permanent-vehicles")
+    suspend fun getPermanentVehicles(): List<PermanentVehicleItem>
+
+    @POST("api/permanent-vehicles/{id}/log-access")
+    suspend fun logPermanentVehicleAccess(
+        @Path("id") permId: Int,
         @Body payload: Map<String, String>
     ): okhttp3.ResponseBody
 

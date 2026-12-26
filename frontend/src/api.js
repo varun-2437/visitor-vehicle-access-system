@@ -2,12 +2,27 @@ import axios from "axios";
 import QRCode from "qrcode";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./supabaseConfig";
 
-const getBaseURL = () => {
+const RAILWAY_PRODUCTION_URL = "https://visitor-vehicle-access-system-production.up.railway.app";
+
+export function resolveApiBaseUrl() {
   const envBase = (import.meta.env.VITE_API_BASE_URL || "").trim().replace(/\/+$/, "");
   if (envBase) return envBase;
   const hostname = (typeof window !== "undefined" && window.location.hostname) || "localhost";
-  return `http://${hostname}:8000`;
-};
+  const isLocal =
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(hostname);
+  return isLocal ? `http://${hostname}:8000` : RAILWAY_PRODUCTION_URL;
+}
+
+export function resolveAssetUrl(assetPath) {
+  if (!assetPath) return "";
+  if (assetPath.startsWith("data:") || assetPath.startsWith("http")) return assetPath;
+  const suffix = assetPath.startsWith("/") ? assetPath : `/${assetPath}`;
+  return `${resolveApiBaseUrl()}${suffix}`;
+}
+
+const getBaseURL = () => resolveApiBaseUrl();
 
 const rawSupabase = axios.create({
   baseURL: `${SUPABASE_URL}/rest/v1/rpc`,
@@ -360,7 +375,7 @@ async function routeToSupabase(config) {
   if (url === "/api/permanent-vehicles" && method === "post") {
     return await callRpc("vvas_upsert_permanent_vehicle", {
       p_user_id: body.user_id ? parseInt(body.user_id, 10) : userId,
-      p_owner_role: body.owner_role || (role === "faculty" ? "faculty" : "parent"),
+      p_owner_role: body.owner_role || (userRole === "faculty" ? "faculty" : "parent"),
       p_vehicle_number: body.vehicle_number || "",
       p_validity_months: parseInt(body.validity_months || 12, 10),
       p_student_or_dept: body.student_or_dept || null,
@@ -415,7 +430,7 @@ async function routeToSupabase(config) {
     if (body.pass_id) {
       const passesRes = await callRpc("vvas_api_get_passes", {
         p_user_id: userId || 1,
-        p_role: role || "guard",
+        p_role: userRole || "guard",
         p_from_date: null,
         p_to_date: null,
         p_all_time: true,

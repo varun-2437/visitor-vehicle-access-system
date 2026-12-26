@@ -16,14 +16,12 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import com.google.zxing.BinaryBitmap
 import com.google.zxing.MultiFormatReader
-import com.google.zxing.PlanarYUVLuminanceSource
-import com.google.zxing.common.HybridBinarizer
 import com.vvas.access.data.api.ApiClient
 import com.vvas.access.data.model.ManualEntryRequest
 import com.vvas.access.data.model.VerifyQrRequest
 import com.vvas.access.databinding.FragmentGuardGateCheckBinding
+import com.vvas.access.utils.QrFrameDecoder
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -99,25 +97,16 @@ class GuardGateCheckFragment : Fragment() {
                     return@setAnalyzer
                 }
                 try {
-                    val yPlane = image.planes[0]
-                    val buffer = yPlane.buffer
-                    val bytes = ByteArray(buffer.remaining())
-                    buffer.get(bytes)
-                    val source = PlanarYUVLuminanceSource(
-                        bytes, image.width, image.height, 0, 0, image.width, image.height, false
-                    )
-                    val bitmap = BinaryBitmap(HybridBinarizer(source))
-                    val result = qrReader.decode(bitmap)
-                    val token = result.text?.trim().orEmpty()
+                    val token = QrFrameDecoder.decodeYPlane(image, qrReader).orEmpty()
                     if (token.isNotEmpty() && isProcessingQr.compareAndSet(false, true)) {
                         activity?.runOnUiThread {
-                            binding.etQrToken.setText(token)
-                            stopQrScanner()
-                            submitQrVerify(null)
+                            if (_binding != null) {
+                                binding.etQrToken.setText(token)
+                                stopQrScanner()
+                                submitQrVerify(null)
+                            }
                         }
                     }
-                } catch (_: Exception) {
-                    // No QR code in frame
                 } finally {
                     image.close()
                 }

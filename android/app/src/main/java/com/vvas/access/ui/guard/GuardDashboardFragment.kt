@@ -168,6 +168,7 @@ class GuardDashboardFragment : Fragment() {
                     val passesResult = async { runCatching { api.getTodayPasses(allTime = true) } }
                     val logsResult = async { runCatching { api.getTodayLogs(allTime = true) } }
                     val rfidResult = async { runCatching { api.getRfidTags() } }
+                    val permResult = async { runCatching { api.getPermanentVehicles() } }
 
                     statsResult.await().onSuccess { stats ->
                         if (_binding != null) {
@@ -194,23 +195,54 @@ class GuardDashboardFragment : Fragment() {
                         }
                     }
 
+                    val mergedInside = mutableListOf<VisitorPass>()
+                    val seenPlates = mutableSetOf<String>()
+
                     rfidResult.await().onSuccess { tags ->
-                        insideRfidAsPasses = tags
-                            .filter { it.lastStatus.equals("inside", ignoreCase = true) }
-                            .map { t ->
-                                VisitorPass(
-                                    id = -t.id,
-                                    visitorName = "${t.ownerName} (RFID: ${t.tagUid})",
-                                    vehicleNumber = t.vehicleNumber,
-                                    purpose = "Pre-Registered ${t.roleLabel}",
-                                    status = "in_campus",
-                                    qrToken = "RFID-${t.tagUid}",
-                                    qrImagePath = null,
-                                    createdAt = t.lastScannedAt ?: "",
-                                    expiresAt = ""
+                        tags.filter { it.lastStatus.equals("inside", ignoreCase = true) }
+                            .forEach { t ->
+                                val plate = t.vehicleNumber.trim().uppercase()
+                                if (plate.isNotEmpty()) seenPlates.add(plate)
+                                mergedInside.add(
+                                    VisitorPass(
+                                        id = -t.id,
+                                        visitorName = "${t.ownerName} (RFID: ${t.tagUid})",
+                                        vehicleNumber = t.vehicleNumber,
+                                        purpose = "Pre-Registered ${t.roleLabel}",
+                                        status = "in_campus",
+                                        qrToken = "RFID-${t.tagUid}",
+                                        qrImagePath = null,
+                                        createdAt = t.lastScannedAt ?: "",
+                                        expiresAt = ""
+                                    )
                                 )
                             }
                     }
+
+                    permResult.await().onSuccess { permList ->
+                        permList.filter { it.lastStatus.equals("inside", ignoreCase = true) }
+                            .forEach { pv ->
+                                val plate = pv.vehicleNumber.orEmpty().trim().uppercase()
+                                if (plate.isNotEmpty() && plate in seenPlates) return@forEach
+                                if (plate.isNotEmpty()) seenPlates.add(plate)
+                                val roleName = (pv.ownerRole ?: "parent").uppercase()
+                                mergedInside.add(
+                                    VisitorPass(
+                                        id = -100000 - pv.id,
+                                        visitorName = "${pv.ownerName ?: "Owner"} (Permanent $roleName)",
+                                        vehicleNumber = pv.vehicleNumber,
+                                        purpose = "Verified Permanent Vehicle ($roleName)",
+                                        status = "in_campus",
+                                        qrToken = "PERM-${pv.id}",
+                                        qrImagePath = null,
+                                        createdAt = pv.lastScannedAt ?: pv.createdAt ?: "",
+                                        expiresAt = pv.validUntil ?: ""
+                                    )
+                                )
+                            }
+                    }
+
+                    insideRfidAsPasses = mergedInside
                 }
                 applyFilters()
             } catch (e: Exception) {

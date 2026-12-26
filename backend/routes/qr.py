@@ -98,7 +98,7 @@ def verify_qr_code(
     if recent_log:
         return QRVerifyResponse(
             valid=True,
-            message=f"✅ Vehicle {data.action.upper()} recorded for {visitor_pass.visitor_name}",
+            message=f"Vehicle {data.action.upper()} recorded for {visitor_pass.visitor_name}",
             visitor_pass=visitor_pass,
         )
 
@@ -108,13 +108,13 @@ def verify_qr_code(
         if visitor_pass.status in [PassStatus.in_campus, PassStatus.used]:
             return QRVerifyResponse(
                 valid=False,
-                message="❌ Entry Denied: This pass has ALREADY been scanned for entry! Vehicle is currently inside campus.",
+                message="Entry Denied: This pass has ALREADY been scanned for entry! Vehicle is currently inside campus.",
                 visitor_pass=visitor_pass,
             )
         if visitor_pass.status == PassStatus.exited:
             return QRVerifyResponse(
                 valid=False,
-                message="❌ Entry Denied: This pass has completed its visit and the vehicle has already exited.",
+                message="Entry Denied: This pass has completed its visit and the vehicle has already exited.",
                 visitor_pass=visitor_pass,
             )
         if visitor_pass.status == PassStatus.expired or datetime.utcnow() > visitor_pass.expires_at:
@@ -122,7 +122,7 @@ def verify_qr_code(
             db.commit()
             return QRVerifyResponse(
                 valid=False,
-                message="❌ Pass Expired: This visitor pass has expired.",
+                message="Pass Expired: This visitor pass has expired.",
                 visitor_pass=visitor_pass,
             )
 
@@ -133,24 +133,24 @@ def verify_qr_code(
                 db.commit()
                 return QRVerifyResponse(
                     valid=False,
-                    message="❌ Pass Expired: This visitor pass has expired and never entered.",
+                    message="Pass Expired: This visitor pass has expired and never entered.",
                     visitor_pass=visitor_pass,
                 )
             return QRVerifyResponse(
                 valid=False,
-                message="❌ Exit Denied: This vehicle has NOT entered the campus yet.",
+                message="Exit Denied: This vehicle has NOT entered the campus yet.",
                 visitor_pass=visitor_pass,
             )
         if visitor_pass.status == PassStatus.exited:
             return QRVerifyResponse(
                 valid=False,
-                message="❌ Exit Denied: This vehicle has ALREADY exited the campus.",
+                message="Exit Denied: This vehicle has ALREADY exited the campus.",
                 visitor_pass=visitor_pass,
             )
         if visitor_pass.status == PassStatus.expired:
             return QRVerifyResponse(
                 valid=False,
-                message="❌ Exit Denied: This pass is already marked expired.",
+                message="Exit Denied: This pass is already marked expired.",
                 visitor_pass=visitor_pass,
             )
 
@@ -185,7 +185,7 @@ def verify_qr_code(
 
     return QRVerifyResponse(
         valid=True,
-        message=f"✅ Vehicle {data.action.upper()} recorded for {visitor_pass.visitor_name}",
+        message=f"Vehicle {data.action.upper()} recorded for {visitor_pass.visitor_name}",
         visitor_pass=visitor_pass,
     )
 
@@ -227,7 +227,7 @@ def mark_vehicle_exit(
 
     return QRVerifyResponse(
         valid=True,
-        message=f"✅ Vehicle EXIT marked for {visitor_pass.visitor_name} ({visitor_pass.vehicle_number or 'Walk-in'})",
+        message=f"Vehicle EXIT marked for {visitor_pass.visitor_name} ({visitor_pass.vehicle_number or 'Walk-in'})",
         visitor_pass=visitor_pass,
     )
 
@@ -286,7 +286,7 @@ def manual_vehicle_entry(
             db.refresh(existing_pass)
             return QRVerifyResponse(
                 valid=True,
-                message=f"✅ Manual EXIT logged for Vehicle {clean_plate}",
+                message=f"Manual EXIT logged for Vehicle {clean_plate}",
                 visitor_pass=existing_pass,
             )
 
@@ -320,7 +320,7 @@ def manual_vehicle_entry(
 
     return QRVerifyResponse(
         valid=True,
-        message=f"✅ Manual {data.action.upper()} logged for Vehicle {data.vehicle_number.upper()}",
+        message=f"Manual {data.action.upper()} logged for Vehicle {data.vehicle_number.upper()}",
         visitor_pass=visitor_pass,
     )
 

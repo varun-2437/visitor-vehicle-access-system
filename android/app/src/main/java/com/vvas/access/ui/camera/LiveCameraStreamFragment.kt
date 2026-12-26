@@ -22,16 +22,14 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.google.zxing.BarcodeFormat
-import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
 import com.google.zxing.MultiFormatReader
-import com.google.zxing.PlanarYUVLuminanceSource
-import com.google.zxing.common.HybridBinarizer
 import com.vvas.access.R
 import com.vvas.access.data.api.ApiClient
 import com.vvas.access.data.model.GateQrSubmitRequest
 import com.vvas.access.data.storage.SessionManager
 import com.vvas.access.databinding.FragmentLiveCameraStreamBinding
+import com.vvas.access.utils.QrFrameDecoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -163,22 +161,7 @@ class LiveCameraStreamFragment : Fragment() {
     }
 
     private fun tryScanQrFromYPlane(imageProxy: ImageProxy): String? {
-        return try {
-            val plane = imageProxy.planes.firstOrNull() ?: return null
-            val buffer = plane.buffer
-            val data = ByteArray(buffer.remaining())
-            buffer.get(data)
-            buffer.rewind()
-            val width = imageProxy.width
-            val height = imageProxy.height
-            val source = PlanarYUVLuminanceSource(data, width, height, 0, 0, width, height, false)
-            val bitmap = BinaryBitmap(HybridBinarizer(source))
-            qrReader.decodeWithState(bitmap).text?.trim()
-        } catch (_: Exception) {
-            null
-        } finally {
-            qrReader.reset()
-        }
+        return QrFrameDecoder.decodeYPlane(imageProxy, qrReader)
     }
 
     private fun submitGateQrToken(token: String) {
@@ -281,7 +264,7 @@ class LiveCameraStreamFragment : Fragment() {
             }
         }
 
-        // Stream at ~8 FPS (120ms) for smooth live video without stalling on AI
+        // Stream at ~8 FPS (120ms) for smooth live video without stalling on ANPR
         val dueForStreamFrame = isStreamingActive && (now - lastFrameSentMillis >= 120L)
 
         if (!isManualSnap && !dueForStreamFrame) {

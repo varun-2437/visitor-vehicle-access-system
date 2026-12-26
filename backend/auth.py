@@ -9,7 +9,12 @@ from database import get_db
 from models import User
 from config import SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES
 
+import threading
+import time
 import bcrypt
+
+_supa_user_cache_lock = threading.Lock()
+_supa_user_cache = {}
 
 # ─── Password Hashing (bcrypt) ───
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -46,45 +51,66 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
+def resolve_supabase_user(request: Request, token: str, cache_ttl: float = 0.0) -> Optional[User]:
+    """Resolve a Supabase session header into a User via vvas_me (optionally TTL-cached for high-FPS streams)."""
+    if not (token == "vvas-supabase-session" or token.startswith("supabase-")):
+        return None
+    uid_hdr = request.headers.get("X-VVAS-User-Id")
+    if not (uid_hdr and uid_hdr.isdigit()):
+        return None
+    uid = int(uid_hdr)
+    now = time.time() if cache_ttl > 0 else 0.0
+    if cache_ttl > 0:
+        with _supa_user_cache_lock:
+            cached = _supa_user_cache.get(uid)
+            if cached and (now - cached[0]) < cache_ttl:
+                return cached[1]
+    try:
+        import os
+        import requests as _requests
+        supa_url = os.getenv("SUPABASE_URL", "https://dvwrtqhwzzwdgfanimnd.supabase.co").rstrip("/")
+        supa_key = os.getenv(
+            "SUPABASE_ANON_KEY",
+            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR2d3J0cWh3enp3ZGdmYW5pbW5kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MDcxOTUsImV4cCI6MjExMTE4MzE5NX0.YESpcBuvs-sus1REZCF5VQJzLaYeQo9gl8-aDQvNWag",
+        )
+        resp = _requests.post(
+            f"{supa_url}/rest/v1/rpc/vvas_me",
+            headers={
+                "apikey": supa_key,
+                "Authorization": f"Bearer {supa_key}",
+                "Content-Type": "application/json",
+            },
+            json={"p_user_id": uid},
+            timeout=5,
+        )
+        if resp.ok:
+            data = resp.json()
+            if isinstance(data, dict) and data.get("is_approved") and data.get("role"):
+                user = User(
+                    id=data.get("id"),
+                    username=data.get("username") or f"supa_{uid_hdr}",
+                    email=data.get("email") or "",
+                    full_name=data.get("full_name") or "User",
+                    role=data.get("role"),
+                    flat_number=data.get("flat_number"),
+                    is_approved=True,
+                    approval_status="approved",
+                )
+                if cache_ttl > 0:
+                    with _supa_user_cache_lock:
+                        _supa_user_cache[uid] = (time.time(), user)
+                return user
+    except Exception as err:
+        print(f"⚠️ Supabase session verification failed: {err}")
+    return None
+
+
 def get_current_user(request: Request, token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
     """Decode JWT token (or Supabase-mode session header) and return the current user."""
     if token == "vvas-supabase-session" or token.startswith("supabase-"):
-        uid_hdr = request.headers.get("X-VVAS-User-Id")
-        if uid_hdr and uid_hdr.isdigit():
-            try:
-                import os
-                import requests as _requests
-                supa_url = os.getenv("SUPABASE_URL", "https://dvwrtqhwzzwdgfanimnd.supabase.co").rstrip("/")
-                supa_key = os.getenv(
-                    "SUPABASE_ANON_KEY",
-                    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR2d3J0cWh3enp3ZGdmYW5pbW5kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MDcxOTUsImV4cCI6MjExMTE4MzE5NX0.YESpcBuvs-sus1REZCF5VQJzLaYeQo9gl8-aDQvNWag",
-                )
-                resp = _requests.post(
-                    f"{supa_url}/rest/v1/rpc/vvas_me",
-                    headers={
-                        "apikey": supa_key,
-                        "Authorization": f"Bearer {supa_key}",
-                        "Content-Type": "application/json",
-                    },
-                    json={"p_user_id": int(uid_hdr)},
-                    timeout=5,
-                )
-                if resp.ok:
-                    data = resp.json()
-                    if isinstance(data, dict) and data.get("is_approved") and data.get("role"):
-                        user = User(
-                            id=data.get("id"),
-                            username=data.get("username") or f"supa_{uid_hdr}",
-                            email=data.get("email") or "",
-                            full_name=data.get("full_name") or "User",
-                            role=data.get("role"),
-                            flat_number=data.get("flat_number"),
-                            is_approved=True,
-                            approval_status="approved",
-                        )
-                        return user
-            except Exception as err:
-                print(f"⚠️ Supabase session verification failed: {err}")
+        supa_user = resolve_supabase_user(request, token)
+        if supa_user:
+            return supa_user
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Valid X-VVAS-User-Id session required",
@@ -149,7 +175,7 @@ def get_hardware_or_guard(
     if auth_header and auth_header.startswith("Bearer "):
         token = auth_header.split(" ")[1]
         try:
-            user = get_current_user(token, db)
+            user = get_current_user(request, token, db)
             if user.role in ["guard", "admin"]:
                 return {"type": "user", "user": user}
         except HTTPException:

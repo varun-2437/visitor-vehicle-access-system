@@ -17,11 +17,8 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.google.zxing.BarcodeFormat
-import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
 import com.google.zxing.MultiFormatReader
-import com.google.zxing.PlanarYUVLuminanceSource
-import com.google.zxing.common.HybridBinarizer
 import com.vvas.access.R
 import com.vvas.access.data.api.ApiClient
 import com.vvas.access.data.model.GateQrSubmitRequest
@@ -29,6 +26,7 @@ import com.vvas.access.data.model.VerifyQrRequest
 import com.vvas.access.data.model.VisitorPass
 import com.vvas.access.databinding.FragmentGateQrScannerBinding
 import com.vvas.access.ui.resident.PassDetailDialog
+import com.vvas.access.utils.QrFrameDecoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -174,20 +172,8 @@ class GateQrScannerFragment : Fragment() {
         lastScanMillis = now
 
         val token = try {
-            val plane = imageProxy.planes.firstOrNull()
-            if (plane == null) null else {
-                val buf = plane.buffer
-                val bytes = ByteArray(buf.remaining())
-                buf.get(bytes)
-                val source = PlanarYUVLuminanceSource(
-                    bytes, imageProxy.width, imageProxy.height, 0, 0, imageProxy.width, imageProxy.height, false
-                )
-                qrReader.decodeWithState(BinaryBitmap(HybridBinarizer(source))).text?.trim()
-            }
-        } catch (_: Exception) {
-            null
+            QrFrameDecoder.decodeYPlane(imageProxy, qrReader)
         } finally {
-            qrReader.reset()
             imageProxy.close()
         }
 

@@ -303,12 +303,17 @@ class LoginActivity : AppCompatActivity() {
             container.addView(spRole)
             container.addView(etFlat)
 
+            val scrollWrapper = android.widget.ScrollView(this).apply {
+                isFillViewport = true
+                addView(container)
+            }
+
             val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(
                 this,
                 com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog
             )
                 .setTitle("Create New Account")
-                .setView(container)
+                .setView(scrollWrapper)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Create Account", null)
                 .create()
