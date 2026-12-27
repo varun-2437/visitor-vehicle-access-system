@@ -86,17 +86,28 @@ class PassDetailDialog(
 
         binding.tvDialogHostName.text = p.resident?.fullName
             ?: p.resident?.username?.let { "@$it" }
-            ?: "Host Resident"
+            ?: "Host"
         binding.tvDialogHostFlat.text = p.resident?.flatNumber?.takeIf { it.isNotBlank() }
-            ?: "Campus Gate / Front Office"
+            ?: "Campus Gate"
         binding.tvDialogPurpose.text = p.purpose?.takeIf { it.isNotBlank() }
-            ?: "General Visitor Access"
+            ?: "Visitor Access"
 
         binding.tvDialogIssued.text = DateTimeUtils.formatDateTime(p.createdAt)
         binding.tvDialogExpires.text = DateTimeUtils.formatDateTime(p.expiresAt)
 
         val token = p.qrToken.orEmpty()
-        binding.tvDialogToken.text = if (token.isNotBlank()) "TOKEN: $token" else "TOKEN: —"
+        val isHardwareOrPerm = token.startsWith("RFID-") || token.startsWith("PERM-")
+        binding.tvDialogToken.text = when {
+            token.startsWith("RFID-") -> "RFID TAG: $token"
+            token.startsWith("PERM-") -> "PERMANENT PASS: $token"
+            token.isNotBlank() -> "TOKEN: $token"
+            else -> "TOKEN: —"
+        }
+        binding.btnCopyToken.visibility = if (isHardwareOrPerm || token.isBlank()) {
+            android.view.View.GONE
+        } else {
+            android.view.View.VISIBLE
+        }
         if (token.isNotBlank()) {
             val qrBitmap = QRCodeGenerator.generateQRCode(token, 600)
             if (qrBitmap != null) {
@@ -273,7 +284,11 @@ class PassDetailDialog(
 
     override fun onStart() {
         super.onStart()
-        val width = (context.resources.displayMetrics.widthPixels * 0.94).toInt()
+        val dp = context.resources.displayMetrics.density
+        val width = minOf(
+            (context.resources.displayMetrics.widthPixels * 0.94).toInt(),
+            (460 * dp).toInt()
+        )
         window?.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 

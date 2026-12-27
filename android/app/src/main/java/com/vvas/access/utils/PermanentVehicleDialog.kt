@@ -154,9 +154,9 @@ class PermanentVehicleSheet : DialogFragment() {
 
         val tvSubtitle = TextView(ctx).apply {
             text = if (isFaculty) {
-                "Register 1 permanent vehicle (6 mo–4 yr) for ANPR entry/exit. Optional RFID UID works as fallback if plate is tampered."
+                "1 permanent vehicle (6 mo-4 yr). Optional RFID UID acts as backup."
             } else {
-                "Register 1 permanent vehicle (6 mo–4 yr) mapped to your student. Guard verifies DL, RC Book & plate photo."
+                "1 permanent vehicle (6 mo-4 yr). Guard verifies DL, RC & plate."
             }
             textSize = 12f
             setTextColor(Color.parseColor("#475569"))
@@ -200,7 +200,7 @@ class PermanentVehicleSheet : DialogFragment() {
         }
 
         val etPlate = styledField("Vehicle Number Plate * (e.g. TN37CR4019)", caps = true)
-        val etUnit = styledField(if (isFaculty) "Department / Cabin" else "Student Name / Roll No * (Mapped)")
+        val etUnit = styledField(if (isFaculty) "Department / Cabin" else "Student Name / Roll No *")
         etUnit.setText(user?.flatNumber ?: "")
         val etLicense = styledField("Driver's License Number * (e.g. TN3720190012345)", caps = true)
         val etRcBook = styledField("RC Book Number * (e.g. RC-TN37CR4019)", caps = true)
@@ -284,13 +284,18 @@ class PermanentVehicleSheet : DialogFragment() {
         }
 
         val dialog = MaterialAlertDialogBuilder(ctx, com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog)
-            .setTitle(if (isFaculty) "Faculty Permanent Vehicle" else "Permanent Vehicle Registration")
+            .setTitle(if (isFaculty) "Faculty Permanent Vehicle" else "Permanent Vehicle")
             .setView(scroll)
             .setNegativeButton("Close", null)
-            .setPositiveButton("Save & Submit for Verification", null)
+            .setPositiveButton("Save Vehicle", null)
             .create()
 
         dialog.setOnShowListener {
+            val maxW = minOf(
+                (ctx.resources.displayMetrics.widthPixels * 0.92f).toInt(),
+                (440 * dp).toInt()
+            )
+            dialog.window?.setLayout(maxW, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
             dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
                 setColor(Color.WHITE)
                 cornerRadius = 18 * dp

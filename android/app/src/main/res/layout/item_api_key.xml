@@ -44,14 +44,22 @@
         <Button
             android:id="@+id/btnRevokeKey"
             android:layout_width="wrap_content"
-            android:layout_height="34dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="8dp"
             android:backgroundTint="#EF4444"
+            android:gravity="center"
             android:insetTop="0dp"
             android:insetBottom="0dp"
+            android:maxLines="1"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
             android:paddingHorizontal="12dp"
+            android:paddingVertical="0dp"
+            android:singleLine="true"
             android:text="Revoke"
+            android:textAllCaps="false"
             android:textColor="@color/white"
-            android:textSize="11sp"
+            android:textSize="11.5sp"
             app:cornerRadius="8dp" />
     </LinearLayout>
 </androidx.cardview.widget.CardView>

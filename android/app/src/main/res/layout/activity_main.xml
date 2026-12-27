@@ -44,15 +44,16 @@
                 android:id="@+id/tvBackendStatus"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
+                android:layout_marginStart="8dp"
                 android:background="@drawable/bg_status_pill_bar"
+                android:ellipsize="end"
                 android:maxLines="1"
-                android:paddingHorizontal="8dp"
+                android:paddingHorizontal="9dp"
                 android:paddingVertical="3dp"
                 android:singleLine="true"
                 android:text="● Checking..."
                 android:textColor="#FDE68A"
-                android:textSize="10sp"
+                android:textSize="10.5sp"
                 android:textStyle="bold" />
 
             <View
@@ -117,6 +118,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
+            android:baselineAligned="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:visibility="gone">

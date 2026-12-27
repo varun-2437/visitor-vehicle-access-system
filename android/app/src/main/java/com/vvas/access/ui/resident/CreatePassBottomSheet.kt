@@ -231,12 +231,12 @@ class CreatePassBottomSheet(
 
                     val confPercent = (anprResponse.confidence * 100).toInt()
                     val via = when (anprResponse.engineUsed) {
-                        "hf_fallback" -> " • HF Backup"
+                        "hf_fallback" -> " • HF"
                         "ec2" -> " • EC2"
                         else -> ""
                     }
                     binding.tvAnprSuccessBadge.text =
-                        "ANPR Detected: $cleanPlate ($confPercent% Confidence$via)"
+                        "Plate: $cleanPlate ($confPercent%$via)"
                     binding.tvAnprSuccessBadge.visibility = View.VISIBLE
                     Toast.makeText(requireContext(), "Plate $cleanPlate detected!", Toast.LENGTH_SHORT).show()
                 } else {
@@ -321,7 +321,7 @@ class CreatePassBottomSheet(
             } finally {
                 if (_binding != null) {
                     binding.btnSubmitCreatePass.isEnabled = true
-                    binding.btnSubmitCreatePass.text = "Create & Pre-Register Pass"
+                    binding.btnSubmitCreatePass.text = "Create Pass"
                 }
             }
         }

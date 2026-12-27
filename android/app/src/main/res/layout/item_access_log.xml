@@ -19,11 +19,12 @@
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
             <LinearLayout
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
@@ -33,8 +34,10 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_status_in_campus"
+                    android:maxLines="1"
                     android:paddingHorizontal="8dp"
                     android:paddingVertical="2dp"
+                    android:singleLine="true"
                     android:text="ENTRY"
                     android:textColor="@color/status_in_campus"
                     android:textSize="10sp"
@@ -42,10 +45,13 @@
 
                 <TextView
                     android:id="@+id/tvLogPlate"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
                     android:fontFamily="monospace"
+                    android:maxLines="1"
                     android:text="DL2CAY3180"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp"
@@ -54,9 +60,11 @@
 
             <TextView
                 android:id="@+id/tvLogVisitor"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
+                android:ellipsize="end"
+                android:maxLines="2"
                 android:text="Visitor: Aarav Sharma (Flat A-101)"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
@@ -66,6 +74,8 @@
             android:id="@+id/tvLogTime"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:singleLine="true"
             android:text="11:40 AM"
             android:textColor="@color/text_muted"
             android:textSize="11sp" />

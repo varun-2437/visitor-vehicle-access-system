@@ -44,9 +44,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_status_in_campus"
+                android:maxLines="1"
                 android:paddingHorizontal="10dp"
                 android:paddingVertical="3dp"
-                android:text="● IN CAMPUS"
+                android:singleLine="true"
+                android:text="IN CAMPUS"
                 android:textColor="@color/status_in_campus"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -129,6 +131,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
+            android:baselineAligned="false"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -136,7 +139,10 @@
                 android:id="@+id/tvCreatedDate"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
                 android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text="Created: Nov 24, 2026"
                 android:textColor="@color/text_muted"
                 android:textSize="11sp" />
@@ -147,12 +153,19 @@
                 android:layout_width="wrap_content"
                 android:layout_height="36dp"
                 android:backgroundTint="@color/primary_crimson_subtle"
+                android:gravity="center"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
+                android:maxLines="1"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
                 android:paddingHorizontal="12dp"
+                android:paddingVertical="0dp"
+                android:singleLine="true"
                 android:text="View Pass QR"
+                android:textAllCaps="false"
                 android:textColor="@color/primary_crimson"
-                android:textSize="11sp"
+                android:textSize="11.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>

@@ -48,8 +48,8 @@
 
             <!-- Center Target Frame -->
             <View
-                android:layout_width="220dp"
-                android:layout_height="220dp"
+                android:layout_width="172dp"
+                android:layout_height="172dp"
                 android:layout_gravity="center"
                 android:background="@drawable/bg_qr_scanner_frame" />
 
@@ -58,13 +58,15 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="bottom|center_horizontal"
-                android:layout_marginBottom="16dp"
+                android:layout_marginBottom="12dp"
                 android:background="#B3000000"
-                android:paddingHorizontal="14dp"
-                android:paddingVertical="6dp"
-                android:text="Align visitor QR code inside the frame"
+                android:maxLines="1"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="5dp"
+                android:singleLine="true"
+                android:text="Align QR inside frame"
                 android:textColor="@color/white"
-                android:textSize="12sp"
+                android:textSize="11.5sp"
                 android:textStyle="bold" />
         </FrameLayout>
     </androidx.cardview.widget.CardView>
@@ -122,7 +124,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="Scan a pass QR or tap Manual Token to verify entry/exit."
+                android:text="Scan QR or tap Manual Token"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
 
@@ -140,9 +142,12 @@
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
                     android:background="@drawable/bg_input_field"
-                    android:hint="Paste or enter QR token (e.g. b70a8da1-...)"
+                    android:hint="Enter QR token"
+                    android:imeOptions="actionDone"
                     android:inputType="textNoSuggestions"
+                    android:maxLines="1"
                     android:paddingHorizontal="12dp"
+                    android:singleLine="true"
                     android:textColor="@color/text_primary"
                     android:textColorHint="@color/text_muted"
                     android:textSize="12.5sp" />

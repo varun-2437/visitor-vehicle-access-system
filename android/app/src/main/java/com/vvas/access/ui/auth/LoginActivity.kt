@@ -71,13 +71,19 @@ class LoginActivity : AppCompatActivity() {
             val bars = windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
+            val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
             binding.heroHeader.setPadding(
                 binding.heroHeader.paddingLeft,
                 initialHeroTop + bars.top,
                 binding.heroHeader.paddingRight,
                 binding.heroHeader.paddingBottom
             )
-            binding.loginRoot.setPadding(bars.left, 0, bars.right, initialRootBottom + bars.bottom)
+            binding.loginRoot.setPadding(
+                bars.left,
+                0,
+                bars.right,
+                initialRootBottom + maxOf(bars.bottom, ime.bottom)
+            )
             WindowInsetsCompat.CONSUMED
         }
     }

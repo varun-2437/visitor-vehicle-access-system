@@ -33,7 +33,7 @@ object PasswordChangeDialog {
         }
 
         val subtitle = TextView(context).apply {
-            text = "Enter your current password and choose a new password (minimum 6 characters)."
+            text = "Choose a new password (min 6 chars)."
             textSize = 12f
             setTextColor(android.graphics.Color.parseColor("#475569"))
             setPadding(0, 0, 0, gap)
@@ -65,12 +65,17 @@ object PasswordChangeDialog {
         layout.addView(etNew)
         layout.addView(etConfirm)
 
+        val scroll = android.widget.ScrollView(context).apply {
+            isFillViewport = true
+            addView(layout)
+        }
+
         val dialog = MaterialAlertDialogBuilder(
             context,
             com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog
         )
-            .setTitle("Change Account Password")
-            .setView(layout)
+            .setTitle("Change Password")
+            .setView(scroll)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Update Password") { _, _ ->
                 val current = etCurrent.text.toString()

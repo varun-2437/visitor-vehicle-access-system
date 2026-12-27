@@ -129,13 +129,23 @@ class MainActivity : AppCompatActivity() {
             val bars = windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
+            val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
+            val imeVisible = ime.bottom > bars.bottom
+
             binding.topAppBar.setPadding(
                 initialLeft + bars.left,
                 initialTop + bars.top,
                 initialRight + bars.right,
                 initialBottom
             )
-            binding.fragmentContainer.setPadding(bars.left, 0, bars.right, 0)
+            binding.fragmentContainer.setPadding(
+                bars.left,
+                0,
+                bars.right,
+                if (imeVisible) ime.bottom else 0
+            )
+            binding.bottomNavDivider.visibility = if (imeVisible) View.GONE else View.VISIBLE
+            binding.bottomNav.visibility = if (imeVisible) View.GONE else View.VISIBLE
             binding.bottomNav.setPadding(bars.left, 0, bars.right, bars.bottom)
             WindowInsetsCompat.CONSUMED
         }

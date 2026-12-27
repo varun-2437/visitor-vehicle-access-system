@@ -29,13 +29,14 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
+            android:baselineAligned="false"
             android:orientation="horizontal">
 
             <!-- Stat 1: Inside Campus -->
             <androidx.cardview.widget.CardView
                 android:id="@+id/cardStatInside"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
                 android:layout_marginHorizontal="4dp"
                 android:layout_weight="1"
                 android:clickable="true"
@@ -85,7 +86,7 @@
             <androidx.cardview.widget.CardView
                 android:id="@+id/cardStatNotInside"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
                 android:layout_marginHorizontal="4dp"
                 android:layout_weight="1"
                 android:clickable="true"
@@ -135,13 +136,14 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:baselineAligned="false"
             android:orientation="horizontal">
 
             <!-- Stat 3: Total Visits Today -->
             <androidx.cardview.widget.CardView
                 android:id="@+id/cardStatVisits"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
                 android:layout_marginHorizontal="4dp"
                 android:layout_weight="1"
                 android:clickable="true"
@@ -191,7 +193,7 @@
             <androidx.cardview.widget.CardView
                 android:id="@+id/cardStatPasses"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
                 android:layout_marginHorizontal="4dp"
                 android:layout_weight="1"
                 android:clickable="true"
@@ -258,9 +260,12 @@
             android:layout_weight="1"
             android:background="@drawable/bg_tab_active"
             android:clickable="true"
+            android:ellipsize="end"
             android:focusable="true"
             android:gravity="center"
-            android:text="All Campus Passes"
+            android:maxLines="1"
+            android:singleLine="true"
+            android:text="Passes"
             android:textColor="#FFFFFF"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -272,9 +277,12 @@
             android:layout_weight="1"
             android:background="@android:color/transparent"
             android:clickable="true"
+            android:ellipsize="end"
             android:focusable="true"
             android:gravity="center"
-            android:text="Access Activity Logs"
+            android:maxLines="1"
+            android:singleLine="true"
+            android:text="Access Logs"
             android:textColor="@color/text_secondary"
             android:textSize="12sp"
             android:textStyle="bold" />

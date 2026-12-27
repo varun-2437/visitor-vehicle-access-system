@@ -341,15 +341,31 @@ object RfidRegistryDialog {
         canManage: Boolean,
         onUpdated: (() -> Unit)?
     ) {
+        val dp = context.resources.displayMetrics.density
+        val box = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding((20 * dp).toInt(), (10 * dp).toInt(), (20 * dp).toInt(), (4 * dp).toInt())
+        }
         val et = EditText(context).apply {
             setText(tag.vehicleNumber)
-            hint = "New Vehicle Plate / Data (max 16 chars)"
+            hint = "New Plate / Data (max 16 chars)"
+            isSingleLine = true
+            textSize = 14f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
-            setPadding(40, 24, 40, 24)
+            setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (10 * dp).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor("#F8FAFC"))
+                setStroke((1 * dp).toInt(), android.graphics.Color.parseColor("#CBD5E1"))
+                cornerRadius = 10 * dp
+            }
         }
-        MaterialAlertDialogBuilder(context)
+        box.addView(et)
+        MaterialAlertDialogBuilder(
+            context,
+            com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog
+        )
             .setTitle("Rewrite ${tag.tagUid}")
-            .setView(et)
+            .setView(box)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Update DB + Write Card") { _, _ ->
                 val newPlate = et.text.toString().trim().uppercase().take(16)
@@ -430,17 +446,25 @@ object RfidRegistryDialog {
                 android.R.layout.simple_spinner_dropdown_item,
                 listOf("Parent", "Faculty", "Staff", "VIP")
             )
+            setBackgroundResource(R.drawable.bg_input_field)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                fieldH
+            )
         }
-
         layout.addView(etUid)
         layout.addView(etOwner)
         layout.addView(etPlate)
         layout.addView(etFlat)
         layout.addView(spRole)
+        val scroll = android.widget.ScrollView(context).apply { addView(layout) }
 
-        MaterialAlertDialogBuilder(context)
-            .setTitle("Add Pre-Approved RFID Tag")
-            .setView(layout)
+        MaterialAlertDialogBuilder(
+            context,
+            com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog
+        )
+            .setTitle("Add RFID Tag")
+            .setView(scroll)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Add RFID") { _, _ ->
                 val uid = etUid.text.toString().trim().uppercase()

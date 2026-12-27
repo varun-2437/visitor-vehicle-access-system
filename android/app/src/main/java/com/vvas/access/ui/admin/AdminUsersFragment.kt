@@ -116,24 +116,66 @@ class AdminUsersFragment : Fragment() {
 
     private fun showCreateUserDialog() {
         val ctx = requireContext()
-        val pad = (16 * resources.displayMetrics.density).toInt()
+        val dp = resources.displayMetrics.density
+        val padH = (20 * dp).toInt()
+        val padV = (10 * dp).toInt()
+        val gap = (8 * dp).toInt()
+
+        fun styledInput(hintText: String, isPass: Boolean = false, email: Boolean = false): EditText =
+            EditText(ctx).apply {
+                hint = hintText
+                setHintTextColor(android.graphics.Color.parseColor("#94A3B8"))
+                setTextColor(android.graphics.Color.parseColor("#0F172A"))
+                textSize = 14f
+                isSingleLine = true
+                if (isPass) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                else if (email) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (10 * dp).toInt())
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(android.graphics.Color.parseColor("#F8FAFC"))
+                    setStroke((1 * dp).toInt(), android.graphics.Color.parseColor("#CBD5E1"))
+                    cornerRadius = 10 * dp
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(0, 0, 0, gap) }
+            }
+
         val layout = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad / 2, pad, pad / 2)
+            setPadding(padH, padV, padH, padV / 2)
         }
-        val etFull = EditText(ctx).apply { hint = "Full Name *" }
-        val etUser = EditText(ctx).apply { hint = "Username *" }
-        val etEmail = EditText(ctx).apply { hint = "Email *" }
-        val etPass = EditText(ctx).apply { hint = "Password *" }
-        val etFlat = EditText(ctx).apply { hint = "Flat / Unit (e.g. A-101)" }
+        val etFull = styledInput("Full Name *")
+        val etUser = styledInput("Username *")
+        val etEmail = styledInput("Email *", email = true)
+        val etPass = styledInput("Password (min 6 chars) *", isPass = true)
+        val etFlat = styledInput("Unit / Dept / Student")
         val spRole = Spinner(ctx).apply {
-            adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_dropdown_item, listOf("parent", "faculty", "guard", "admin", "camera"))
+            adapter = ArrayAdapter(
+                ctx,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf("parent", "student", "resident", "faculty", "guard", "camera", "other", "admin")
+            )
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor("#F8FAFC"))
+                setStroke((1 * dp).toInt(), android.graphics.Color.parseColor("#CBD5E1"))
+                cornerRadius = 10 * dp
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                (44 * dp).toInt()
+            )
         }
         listOf(etFull, etUser, etEmail, etPass, etFlat, spRole).forEach { layout.addView(it) }
+        val scroll = android.widget.ScrollView(ctx).apply { addView(layout) }
 
-        AlertDialog.Builder(ctx)
-            .setTitle("Create New User")
-            .setView(layout)
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(
+            ctx,
+            com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog
+        )
+            .setTitle("Create User")
+            .setView(scroll)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Create") { _, _ ->
                 val full = etFull.text.toString().trim()
@@ -203,10 +245,30 @@ class AdminUsersFragment : Fragment() {
             }
 
             b.btnRejectUser.setOnClickListener {
-                val input = EditText(requireContext()).apply { hint = "Rejection reason" }
-                AlertDialog.Builder(requireContext())
+                val ctx = requireContext()
+                val dp = ctx.resources.displayMetrics.density
+                val box = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding((20 * dp).toInt(), (10 * dp).toInt(), (20 * dp).toInt(), (4 * dp).toInt())
+                }
+                val input = EditText(ctx).apply {
+                    hint = "Rejection reason (optional)"
+                    maxLines = 3
+                    textSize = 14f
+                    setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (10 * dp).toInt())
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(android.graphics.Color.parseColor("#F8FAFC"))
+                        setStroke((1 * dp).toInt(), android.graphics.Color.parseColor("#CBD5E1"))
+                        cornerRadius = 10 * dp
+                    }
+                }
+                box.addView(input)
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(
+                    ctx,
+                    com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog
+                )
                     .setTitle("Reject ${user.username}")
-                    .setView(input)
+                    .setView(box)
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Reject") { _, _ ->
                         val reason = input.text.toString().trim().ifBlank { "Rejected by Admin" }

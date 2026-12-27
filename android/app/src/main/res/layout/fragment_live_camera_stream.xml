@@ -74,9 +74,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="Streams live frames directly to the Web ANPR Terminal."
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:text="Ready for live stream or Snap"
                 android:textColor="@color/text_muted"
-                android:textSize="11sp" />
+                android:textSize="11.5sp" />
         </LinearLayout>
     </androidx.cardview.widget.CardView>
 

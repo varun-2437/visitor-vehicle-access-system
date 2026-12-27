@@ -26,9 +26,9 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="⊞ Digital Gate Pass"
+                android:text="Digital Gate Pass"
                 android:textColor="#0F172A"
-                android:textSize="14sp"
+                android:textSize="14.5sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -87,9 +87,9 @@
                     android:layout_gravity="center_horizontal"
                     android:background="@drawable/bg_org_badge"
                     android:letterSpacing="0.06"
-                    android:paddingHorizontal="12dp"
-                    android:paddingVertical="4dp"
-                    android:text="SMART VISITOR VEHICLE ACCESS SYSTEM"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="3dp"
+                    android:text="VVAS CAMPUS GATE"
                     android:textColor="#1E3A8A"
                     android:textSize="10sp"
                     android:textStyle="bold" />
@@ -98,10 +98,10 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_horizontal"
-                    android:layout_marginTop="8dp"
-                    android:text="DIGITAL VISITOR GATE PASS"
+                    android:layout_marginTop="6dp"
+                    android:text="DIGITAL GATE PASS"
                     android:textColor="#0F172A"
-                    android:textSize="18sp"
+                    android:textSize="17sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -190,7 +190,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="VEHICLE REGISTRATION"
+                                android:text="VEHICLE PLATE"
                                 android:textColor="#64748B"
                                 android:textSize="10sp"
                                 android:textStyle="bold" />
@@ -254,7 +254,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="DESTINATION FLAT"
+                                android:text="UNIT / DEPT"
                                 android:textColor="#64748B"
                                 android:textSize="10sp"
                                 android:textStyle="bold" />
@@ -309,9 +309,9 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="ISSUED / ALLOWED IN-TIME"
+                                android:text="ISSUED"
                                 android:textColor="#64748B"
-                                android:textSize="9sp"
+                                android:textSize="9.5sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -334,9 +334,9 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="VALID UNTIL (EXPIRY)"
+                                android:text="EXPIRES"
                                 android:textColor="#64748B"
-                                android:textSize="9sp"
+                                android:textSize="9.5sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -364,8 +364,8 @@
 
                     <ImageView
                         android:id="@+id/ivQrCode"
-                        android:layout_width="175dp"
-                        android:layout_height="175dp"
+                        android:layout_width="150dp"
+                        android:layout_height="150dp"
                         android:contentDescription="Pass QR Code"
                         android:scaleType="fitCenter" />
 
@@ -373,7 +373,7 @@
                         android:id="@+id/tvDialogToken"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="6dp"
                         android:fontFamily="monospace"
                         android:gravity="center"
                         android:text="TOKEN: 47e345b0-95a3-4032-86cc-91ca8d3f9f5f"
@@ -381,24 +381,15 @@
                         android:textSize="10sp" />
                 </LinearLayout>
 
-                <!-- Dashed Divider -->
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="3dp"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/bg_dashed_divider"
-                    android:layerType="software" />
-
-                <!-- Security Advisory Footer -->
+                <!-- Concise Gate Note -->
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="8dp"
                     android:gravity="center"
-                    android:lineSpacingExtra="2dp"
-                    android:text="Security Advisory: Present this digital pass QR code to the security guard scanner at the gate for automatic vehicle entry &amp; exit verification. Valid exclusively for the authorized visitor and vehicle."
+                    android:text="Show this QR pass at the gate for entry/exit."
                     android:textColor="#64748B"
-                    android:textSize="10sp" />
+                    android:textSize="10.5sp" />
 
                 <!-- Guard / Gate Check Confirm Entry Button -->
                 <TextView

@@ -18,13 +18,13 @@
             android:id="@+id/heroHeader"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="220dp"
+            android:minHeight="186dp"
             android:background="@drawable/bg_crimson_gradient"
             android:gravity="center"
             android:orientation="vertical"
-            android:paddingHorizontal="24dp"
-            android:paddingTop="32dp"
-            android:paddingBottom="48dp">
+            android:paddingHorizontal="20dp"
+            android:paddingTop="24dp"
+            android:paddingBottom="42dp">
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -33,8 +33,8 @@
                 android:orientation="horizontal">
 
                 <ImageView
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
                     android:layout_marginEnd="10dp"
                     android:contentDescription="VVAS"
                     android:src="@drawable/vvas_logo" />
@@ -44,26 +44,19 @@
                     android:layout_height="wrap_content"
                     android:text="VVAS"
                     android:textColor="@color/white"
-                    android:textSize="32sp"
+                    android:textSize="30sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
                 android:text="@string/app_full_name"
                 android:textColor="@color/white"
-                android:textSize="15sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/tagline"
-                android:textColor="#FEE2E2"
-                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/tvBackendStatus"
@@ -71,9 +64,11 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:background="@drawable/bg_status_pill_bar"
+                android:maxLines="1"
                 android:paddingHorizontal="12dp"
                 android:paddingVertical="5dp"
-                android:text="● Checking Supabase..."
+                android:singleLine="true"
+                android:text="● Checking..."
                 android:textColor="#FDE68A"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -83,9 +78,9 @@
         <androidx.cardview.widget.CardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginHorizontal="20dp"
-            android:layout_marginTop="-30dp"
-            android:layout_marginBottom="24dp"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="-28dp"
+            android:layout_marginBottom="20dp"
             app:cardBackgroundColor="@color/bg_card"
             app:cardCornerRadius="16dp"
             app:cardElevation="6dp">
@@ -94,7 +89,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="24dp">
+                android:padding="20dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -107,11 +102,11 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:layout_marginBottom="20dp"
-                    android:text="Enter your credentials to access the campus portal"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginBottom="16dp"
+                    android:text="Sign in to access your portal"
                     android:textColor="@color/text_muted"
-                    android:textSize="13sp" />
+                    android:textSize="12.5sp" />
 
                 <!-- Username Input -->
                 <TextView
@@ -163,9 +158,14 @@
                 <Button
                     android:id="@+id/btnSignIn"
                     android:layout_width="match_parent"
-                    android:layout_height="52dp"
+                    android:layout_height="48dp"
                     android:backgroundTint="@color/primary_crimson"
-                    android:text="@string/sign_in_btn"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="0dp"
+                    android:singleLine="true"
+                    android:text="Sign In"
+                    android:textAllCaps="false"
                     android:textColor="@color/white"
                     android:textSize="15sp"
                     android:textStyle="bold"
@@ -178,7 +178,12 @@
                     android:layout_width="match_parent"
                     android:layout_height="46dp"
                     android:layout_marginTop="10dp"
-                    android:text="Create New Account"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="0dp"
+                    android:singleLine="true"
+                    android:text="Create Account"
+                    android:textAllCaps="false"
                     android:textColor="@color/primary_crimson"
                     android:textSize="14sp"
                     android:textStyle="bold"
@@ -199,8 +204,8 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="20dp"
-                    android:text="Quick Demo Fill:"
+                    android:layout_marginTop="16dp"
+                    android:text="Quick Demo Fill"
                     android:textColor="@color/text_muted"
                     android:textSize="11sp" />
 
@@ -208,58 +213,92 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
+                    android:baselineAligned="false"
+                    android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <Button
                         android:id="@+id/btnQuickResident"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="0dp"
-                        android:layout_height="36dp"
+                        android:layout_height="38dp"
                         android:layout_marginEnd="4dp"
-                        android:layout_weight="1"
+                        android:layout_weight="1.1"
+                        android:ellipsize="end"
+                        android:gravity="center"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
-                        android:padding="0dp"
-                        android:text="Resident"
+                        android:maxLines="1"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:paddingHorizontal="2dp"
+                        android:paddingVertical="0dp"
+                        android:singleLine="true"
+                        android:text="Parent"
+                        android:textAllCaps="false"
                         android:textSize="11sp" />
 
                     <Button
                         android:id="@+id/btnQuickGuard"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="0dp"
-                        android:layout_height="36dp"
+                        android:layout_height="38dp"
                         android:layout_marginEnd="4dp"
                         android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:gravity="center"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
-                        android:padding="0dp"
+                        android:maxLines="1"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:paddingHorizontal="2dp"
+                        android:paddingVertical="0dp"
+                        android:singleLine="true"
                         android:text="Guard"
+                        android:textAllCaps="false"
                         android:textSize="11sp" />
 
                     <Button
                         android:id="@+id/btnQuickAdmin"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="0dp"
-                        android:layout_height="36dp"
+                        android:layout_height="38dp"
                         android:layout_marginEnd="4dp"
                         android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:gravity="center"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
-                        android:padding="0dp"
+                        android:maxLines="1"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:paddingHorizontal="2dp"
+                        android:paddingVertical="0dp"
+                        android:singleLine="true"
                         android:text="Admin"
+                        android:textAllCaps="false"
                         android:textSize="11sp" />
 
                     <Button
                         android:id="@+id/btnQuickCamera"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="0dp"
-                        android:layout_height="36dp"
-                        android:layout_weight="1"
+                        android:layout_height="38dp"
+                        android:layout_weight="1.15"
+                        android:ellipsize="end"
+                        android:gravity="center"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
-                        android:padding="0dp"
+                        android:maxLines="1"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:paddingHorizontal="2dp"
+                        android:paddingVertical="0dp"
+                        android:singleLine="true"
                         android:text="GateCam"
-                        android:textSize="10sp" />
+                        android:textAllCaps="false"
+                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <!-- Server Settings hidden (uses cloud backend by default) -->

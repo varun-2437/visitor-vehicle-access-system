@@ -66,10 +66,29 @@ class AdminApiKeysFragment : Fragment() {
 
     private fun promptCreateKey() {
         val ctx = requireContext()
-        val input = EditText(ctx).apply { hint = "Device description (e.g. Gate Raspberry Pi)" }
-        AlertDialog.Builder(ctx)
-            .setTitle("Generate Hardware API Key")
-            .setView(input)
+        val dp = ctx.resources.displayMetrics.density
+        val box = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding((20 * dp).toInt(), (10 * dp).toInt(), (20 * dp).toInt(), (4 * dp).toInt())
+        }
+        val input = EditText(ctx).apply {
+            hint = "Device name (e.g. Main Gate Pi)"
+            isSingleLine = true
+            textSize = 14f
+            setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (10 * dp).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor("#F8FAFC"))
+                setStroke((1 * dp).toInt(), android.graphics.Color.parseColor("#CBD5E1"))
+                cornerRadius = 10 * dp
+            }
+        }
+        box.addView(input)
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(
+            ctx,
+            com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog
+        )
+            .setTitle("New Hardware API Key")
+            .setView(box)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Generate") { _, _ ->
                 val desc = input.text.toString().trim()
