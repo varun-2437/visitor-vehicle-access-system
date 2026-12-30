@@ -6,7 +6,13 @@ import OfflineBanner from "./OfflineBanner";
 import vmsLogo from "../assets/vms_logo.svg";
 import API, { resolveApiBaseUrl } from "../api";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../supabaseConfig";
-import { getPlateReaderServiceConfig } from "../utils/serviceConfig";
+import {
+  getBackendServiceConfig,
+  getPlateReaderServiceConfig,
+  fetchSharedServiceSettings,
+  saveBackendServiceConfig,
+  savePlateReaderServiceConfig,
+} from "../utils/serviceConfig";
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
   const controller = new AbortController();
@@ -140,7 +146,17 @@ export default function Navbar() {
   };
 
   useEffect(() => {
-    checkAllServices(false);
+    fetchSharedServiceSettings().then((shared) => {
+      if (shared) {
+        const bMode = shared.backend_mode === "railway" ? "auto" : (shared.backend_mode || "auto");
+        const bUrl = (shared.backend_url || "").includes("up.railway.app") ? "" : (shared.backend_url || "");
+        const pMode = shared.plate_reader_mode || "auto";
+        const pUrl = shared.plate_reader_url || "";
+        saveBackendServiceConfig(bMode, bUrl, bUrl);
+        savePlateReaderServiceConfig(pMode, pUrl, pUrl);
+      }
+      checkAllServices(false);
+    });
     const onConfigUpdate = () => checkAllServices(false);
     window.addEventListener("vvas:service-config-updated", onConfigUpdate);
     const t = setInterval(() => checkAllServices(false), 15000);
@@ -221,6 +237,13 @@ export default function Navbar() {
         {(() => {
           const ec2OrLocalUp = ec2Info.reachable === true || localAnprActive;
           const anyAnprUp = ec2OrLocalUp || hfInfo.reachable === true;
+          const backendCfg = getBackendServiceConfig();
+          const backendUrlLower = (backendCfg.url || resolveApiBaseUrl() || "").toLowerCase();
+          const backendLabel = backendUrlLower.includes("api.fluffywoofminion.shop")
+            ? "AWS EC2"
+            : backendUrlLower.includes("192.168.") || backendUrlLower.includes("localhost") || backendUrlLower.includes("127.0.0.1")
+            ? "Local Mac"
+            : "Vercel Serverless";
           const services = [
             {
               name: "Supabase DB",
@@ -235,10 +258,10 @@ export default function Navbar() {
               text: isVercel ? "Active" : "Local Dev",
             },
             {
-              name: "Railway Backend",
+              name: `Backend (${backendLabel})`,
               state: backendActive,
               tone: backendActive === true ? "green" : backendActive === null ? "muted" : "red",
-              text: backendActive === true ? "Active" : backendActive === null ? "Checking..." : "Sleeping / Offline",
+              text: backendActive === true ? "Active" : backendActive === null ? "Checking..." : "Offline",
             },
             {
               name: "ANPR Primary (AWS EC2)",

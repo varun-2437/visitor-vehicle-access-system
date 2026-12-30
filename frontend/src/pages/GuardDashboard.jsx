@@ -55,7 +55,6 @@ export default function GuardDashboard() {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [datePreset, setDatePreset] = useState("all"); // 'all', 'today', 'yesterday', 'last7', 'custom'
-  const [showShortcuts, setShowShortcuts] = useState(false);
   const [action, setAction] = useState("entry");
   const scannerRef = useRef(null);
   const html5QrCodeRef = useRef(null);
@@ -122,27 +121,6 @@ export default function GuardDashboard() {
       stopScanner();
     };
   }, []);
-
-  // Keyboard Shortcuts for Power Users (Alt+S: Scanner, Alt+E: Toggle Action, Alt+R: Refresh)
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.altKey && (e.key === "s" || e.key === "S")) {
-        e.preventDefault();
-        if (scanning) stopScanner();
-        else startScanner();
-      } else if (e.altKey && (e.key === "e" || e.key === "E")) {
-        e.preventDefault();
-        setAction((prev) => (prev === "entry" ? "exit" : "entry"));
-        setToast({ message: `Gate action set to ${action === "entry" ? "EXIT" : "ENTRY"}`, type: "info" });
-      } else if (e.altKey && (e.key === "r" || e.key === "R")) {
-        e.preventDefault();
-        fetchTodayData();
-        setToast({ message: "Today's logs and passes refreshed", type: "info" });
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [scanning, action]);
 
   const handleExportPasses = () => {
     exportToCSV("today_approved_passes.csv", filteredPasses, [
@@ -662,25 +640,9 @@ export default function GuardDashboard() {
       <div className="dashboard" onPaste={handlePaste}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
           <h2 style={{ margin: 0 }}>Gate Guard Terminal</h2>
-          <button
-            className="btn btn-outline btn-sm"
-            onClick={() => setShowShortcuts(!showShortcuts)}
-            style={{ fontSize: "0.85rem", display: "inline-flex", alignItems: "center", gap: "6px" }}
-          >
-            <KeyboardIcon size={16} /> {showShortcuts ? "Hide Shortcuts" : "Keyboard Shortcuts"}
-          </button>
         </div>
 
         {error && <div className="alert alert-error">{error}</div>}
-
-        {showShortcuts && (
-          <div className="shortcuts-legend" style={{ marginBottom: "16px" }}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}><KeyboardIcon size={14} /> Power Shortcuts:</span>
-            <span><span className="shortcut-badge">Alt + S</span> Start/Stop Camera</span>
-            <span><span className="shortcut-badge">Alt + E</span> Toggle Action (Entry/Exit)</span>
-            <span><span className="shortcut-badge">Alt + R</span> Refresh Logs</span>
-          </div>
-        )}
 
         {/* Top Campus Vehicle Statistics Overview (Click any card to view respective passes/logs) */}
         <CampusVehicleStats
@@ -1383,60 +1345,69 @@ export default function GuardDashboard() {
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th>Pass ID</th>
-                      <th>Gate Action</th>
-                      <th>Vehicle Number</th>
-                      <th>Visitor Name</th>
-                      <th>Purpose of Visit</th>
-                      <th>Host / Student / Dept</th>
-                      <th>Logged By Guard</th>
-                      <th>Logged Date & Time</th>
-                      <th>Action</th>
+                      <th style={{ whiteSpace: "nowrap" }}>Pass ID</th>
+                      <th style={{ whiteSpace: "nowrap" }}>Action</th>
+                      <th style={{ whiteSpace: "nowrap" }}>Vehicle Plate</th>
+                      <th>Visitor</th>
+                      <th>Purpose</th>
+                      <th>Host / Unit</th>
+                      <th>Guard</th>
+                      <th style={{ whiteSpace: "nowrap" }}>Logged At</th>
+                      <th style={{ whiteSpace: "nowrap" }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {displayedLogs.map((log) => (
-                      <tr
-                        key={log.id}
-                        style={{ cursor: log.visitor_pass ? "pointer" : "default" }}
-                        onClick={() => log.visitor_pass && setPrintPass(log.visitor_pass)}
-                        title={log.visitor_pass ? "Click to view associated visitor pass badge" : undefined}
-                      >
-                        <td>
-                          {log.visitor_pass?.id ? (
-                            <span className="pass-id-tag">{formatPassId(log.visitor_pass.id)}</span>
-                          ) : (
-                            <span className="badge badge-approved">{(log.access_method || "rfid").toUpperCase()}</span>
-                          )}
-                        </td>
-                        <td>
-                          <span className={`badge badge-${log.action}`}>{log.action.toUpperCase()}</span>{" "}
-                          <span className="badge badge-not_inside" style={{ fontSize: "0.7rem" }}>{(log.access_method || "qr").toUpperCase()}</span>
-                        </td>
-                        <td><code>{log.visitor_pass?.vehicle_number || log.vehicle_number || "—"}</code></td>
-                        <td>{log.visitor_pass?.visitor_name || log.visitor_name || "—"}</td>
-                        <td>{log.purpose || log.visitor_pass?.purpose || (log.access_method === "rfid" ? "Pre-Registered RFID" : "—")}</td>
-                        <td>{log.visitor_pass?.resident?.full_name || "—"} ({log.visitor_pass?.resident?.flat_number || "Gate"})</td>
-                        <td>{log.guard?.full_name || "—"}</td>
-                        <td>{formatDateTime(log.timestamp)}</td>
-                        <td>
-                          {log.visitor_pass && (log.visitor_pass.status === "in_campus" || log.visitor_pass.status === "used") ? (
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleMarkExit(log.visitor_pass);
-                              }}
-                            >
-                              Mark Exit
-                            </button>
-                          ) : (
-                            <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>—</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                    {displayedLogs.map((log) => {
+                      const cleanVisitor = String(log.visitor_pass?.visitor_name || log.visitor_name || "—").replace(/\\[rn]|[\r\n]+/g, " ").trim() || "—";
+                      const cleanPlate = String(log.visitor_pass?.vehicle_number || log.vehicle_number || "—").replace(/\\[rn]|[\r\n]+/g, " ").trim() || "—";
+                      const cleanPurpose = String(log.purpose || log.visitor_pass?.purpose || (log.access_method === "rfid" ? "Pre-Registered RFID" : "—")).replace(/\\[rn]|[\r\n]+/g, " ").trim() || "—";
+                      const hostName = log.visitor_pass?.resident?.full_name || "—";
+                      const hostUnit = log.visitor_pass?.resident?.flat_number || "Gate";
+                      return (
+                        <tr
+                          key={log.id}
+                          style={{ cursor: log.visitor_pass ? "pointer" : "default" }}
+                          onClick={() => log.visitor_pass && setPrintPass(log.visitor_pass)}
+                          title={log.visitor_pass ? "Click to view associated visitor pass badge" : undefined}
+                        >
+                          <td style={{ whiteSpace: "nowrap" }}>
+                            {log.visitor_pass?.id ? (
+                              <span className="pass-id-tag">{formatPassId(log.visitor_pass.id)}</span>
+                            ) : (
+                              <span className="badge badge-approved">{(log.access_method || "rfid").toUpperCase()}</span>
+                            )}
+                          </td>
+                          <td style={{ whiteSpace: "nowrap" }}>
+                            <div style={{ display: "inline-flex", alignItems: "center", gap: "5px", flexWrap: "nowrap" }}>
+                              <span className={`badge badge-${log.action}`}>{log.action.toUpperCase()}</span>
+                              <span className="badge badge-not_inside" style={{ fontSize: "0.7rem" }}>{(log.access_method || "qr").toUpperCase()}</span>
+                            </div>
+                          </td>
+                          <td style={{ whiteSpace: "nowrap" }}><code>{cleanPlate}</code></td>
+                          <td style={{ minWidth: "110px" }}><strong>{cleanVisitor}</strong></td>
+                          <td>{cleanPurpose}</td>
+                          <td style={{ minWidth: "130px" }}>{hostName === "—" ? hostUnit : `${hostName} (${hostUnit})`}</td>
+                          <td style={{ whiteSpace: "nowrap" }}>{log.guard?.full_name || "—"}</td>
+                          <td style={{ whiteSpace: "nowrap", fontSize: "0.84rem" }}>{formatDateTime(log.timestamp)}</td>
+                          <td style={{ whiteSpace: "nowrap" }}>
+                            {log.visitor_pass && (log.visitor_pass.status === "in_campus" || log.visitor_pass.status === "used") ? (
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleMarkExit(log.visitor_pass);
+                                }}
+                              >
+                                Mark Exit
+                              </button>
+                            ) : (
+                              <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>—</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
                 

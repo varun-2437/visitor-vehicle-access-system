@@ -5,6 +5,7 @@ import Toast from "../components/Toast";
 import CampusSketchBG from "../components/CampusSketchBG";
 import { formatDateTime, formatPassId, getPresetDateRange } from "../utils/datetime";
 import { exportToCSV } from "../utils/exportCsv";
+import { formatAnprErrorMessage } from "../utils/serviceConfig";
 import PrintablePassModal from "../components/PrintablePassModal";
 import PermanentVehicleCard from "../components/PermanentVehicleCard";
 import {
@@ -77,14 +78,18 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
           type: "success",
         });
       } else {
+        const msg = formatAnprErrorMessage(null, res.data?.message || "No plate detected in photo. Please try a clearer close-up.");
+        setError(msg);
         setToast({
-          message: res.data?.message || "No plate detected in photo. Please try a clearer close-up.",
+          message: msg,
           type: "error",
         });
       }
     } catch (err) {
+      const msg = formatAnprErrorMessage(err);
+      setError(msg);
       setToast({
-        message: err.response?.data?.detail || "ANPR Plate Reader is currently unreachable.",
+        message: msg,
         type: "error",
       });
     } finally {

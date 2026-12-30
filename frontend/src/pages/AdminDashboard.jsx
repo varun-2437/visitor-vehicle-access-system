@@ -700,17 +700,17 @@ export default function AdminDashboard() {
             ) : anprSamples.length === 0 ? (
               <p className="empty-state">No ANPR scan images saved yet. Scan a vehicle plate to capture samples.</p>
             ) : (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: "14px", marginTop: "12px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: "14px", marginTop: "12px" }}>
                 {anprSamples.map((s) => (
-                  <div key={s.id} style={{ border: "1px solid var(--border)", borderRadius: "10px", overflow: "hidden", background: "var(--bg-input)" }}>
+                  <div key={s.id} style={{ border: "1px solid var(--border)", borderRadius: "10px", overflow: "hidden", background: "var(--bg-input)", display: "flex", flexDirection: "column" }}>
                     <img
                       src={s.image_data}
                       alt={s.plate_number}
                       onClick={() => setPreviewSample(s)}
                       title="Click to inspect full photo"
-                      style={{ width: "100%", height: "140px", objectFit: "cover", display: "block", background: "#0f172a", cursor: "pointer" }}
+                      style={{ width: "100%", height: "150px", objectFit: "contain", display: "block", background: "#0f172a", cursor: "pointer", padding: "4px" }}
                     />
-                    <div style={{ padding: "10px 12px" }}>
+                    <div style={{ padding: "12px", display: "flex", flexDirection: "column", flex: 1 }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}>
                         <strong style={{ fontSize: "1rem", letterSpacing: "0.04em" }}>{s.plate_number}</strong>
                         <span className="badge badge-in_campus" style={{ fontSize: "0.72rem" }}>{Math.round(Number(s.confidence || 0))}% conf</span>
@@ -718,7 +718,27 @@ export default function AdminDashboard() {
                       <div style={{ fontSize: "0.74rem", color: "var(--text-muted)", marginTop: "4px" }}>
                         {formatDateTime(s.created_at)}
                       </div>
-                      <div style={{ display: "flex", gap: "6px", marginTop: "8px" }}>
+                      <div style={{ marginTop: "8px", padding: "8px 10px", borderRadius: "8px", background: "var(--bg-card)", border: "1px solid var(--border)", fontSize: "0.78rem" }}>
+                        {s.visitor_pass ? (
+                          <>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}>
+                              <span className="pass-id-tag">{formatPassId(s.visitor_pass.id)}</span>
+                              <span className={`badge badge-${s.visitor_pass.status}`} style={{ fontSize: "0.68rem" }}>
+                                {String(s.visitor_pass.status || "").replace("_", " ").toUpperCase()}
+                              </span>
+                            </div>
+                            <div style={{ marginTop: "4px", fontWeight: 600, color: "var(--text)" }}>
+                              {s.visitor_pass.visitor_name}
+                            </div>
+                            <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                              {s.visitor_pass.purpose || "Visitor Pass"}{s.visitor_pass.resident_name ? ` · ${s.visitor_pass.resident_name}` : ""}
+                            </div>
+                          </>
+                        ) : (
+                          <span style={{ color: "var(--text-muted)" }}>No linked visitor pass</span>
+                        )}
+                      </div>
+                      <div style={{ display: "flex", gap: "6px", marginTop: "auto", paddingTop: "10px" }}>
                         <button
                           type="button"
                           className="btn btn-outline btn-sm"
@@ -784,6 +804,12 @@ export default function AdminDashboard() {
                   <div style={{ fontSize: "0.82rem", color: "#475569", marginTop: "2px" }}>
                     {Math.round(Number(previewSample.confidence || 0))}% confidence • {formatDateTime(previewSample.created_at)}
                   </div>
+                  {previewSample.visitor_pass && (
+                    <div style={{ fontSize: "0.82rem", color: "#0f172a", marginTop: "6px" }}>
+                      <strong>Pass {formatPassId(previewSample.visitor_pass.id)}:</strong> {previewSample.visitor_pass.visitor_name} ({previewSample.visitor_pass.purpose || "Visitor Pass"})
+                      {previewSample.visitor_pass.resident_name ? ` — Host: ${previewSample.visitor_pass.resident_name}` : ""}
+                    </div>
+                  )}
                 </div>
                 <button type="button" className="btn btn-primary btn-sm" onClick={() => setPreviewSample(null)}>
                   Close
@@ -891,6 +917,12 @@ export default function AdminDashboard() {
                   <div style={{ fontSize: "0.82rem", color: "#475569", marginTop: "2px" }}>
                     {Math.round(Number(previewSample.confidence || 0))}% confidence • {formatDateTime(previewSample.created_at)}
                   </div>
+                  {previewSample.visitor_pass && (
+                    <div style={{ fontSize: "0.82rem", color: "#0f172a", marginTop: "6px" }}>
+                      <strong>Pass {formatPassId(previewSample.visitor_pass.id)}:</strong> {previewSample.visitor_pass.visitor_name} ({previewSample.visitor_pass.purpose || "Visitor Pass"})
+                      {previewSample.visitor_pass.resident_name ? ` — Host: ${previewSample.visitor_pass.resident_name}` : ""}
+                    </div>
+                  )}
                 </div>
                 <button type="button" className="btn btn-primary btn-sm" onClick={() => setPreviewSample(null)}>
                   Close
@@ -1052,6 +1084,12 @@ export default function AdminDashboard() {
                   <div style={{ fontSize: "0.82rem", color: "#475569", marginTop: "2px" }}>
                     {Math.round(Number(previewSample.confidence || 0))}% confidence • {formatDateTime(previewSample.created_at)}
                   </div>
+                  {previewSample.visitor_pass && (
+                    <div style={{ fontSize: "0.82rem", color: "#0f172a", marginTop: "6px" }}>
+                      <strong>Pass {formatPassId(previewSample.visitor_pass.id)}:</strong> {previewSample.visitor_pass.visitor_name} ({previewSample.visitor_pass.purpose || "Visitor Pass"})
+                      {previewSample.visitor_pass.resident_name ? ` — Host: ${previewSample.visitor_pass.resident_name}` : ""}
+                    </div>
+                  )}
                 </div>
                 <button type="button" className="btn btn-primary btn-sm" onClick={() => setPreviewSample(null)}>
                   Close
@@ -1103,40 +1141,48 @@ export default function AdminDashboard() {
                       <table className="data-table" style={{ margin: 0 }}>
                         <thead>
                           <tr>
-                            <th>Log ID</th>
-                            <th>Pass ID</th>
-                            <th>Action</th>
-                            <th>Visitor Name</th>
-                            <th>Vehicle Number</th>
-                            <th>Purpose of Visit</th>
-                            <th>Host / Student / Dept</th>
-                            <th>Scanned By Guard</th>
-                            <th>Time Recorded</th>
-                            <th>Mark Exit</th>
+                            <th style={{ whiteSpace: "nowrap" }}>Log ID</th>
+                            <th style={{ whiteSpace: "nowrap" }}>Pass ID</th>
+                            <th style={{ whiteSpace: "nowrap" }}>Action</th>
+                            <th>Visitor</th>
+                            <th style={{ whiteSpace: "nowrap" }}>Vehicle Plate</th>
+                            <th>Purpose</th>
+                            <th>Host / Unit</th>
+                            <th>Guard</th>
+                            <th style={{ whiteSpace: "nowrap" }}>Logged At</th>
+                            <th style={{ whiteSpace: "nowrap" }}>Actions</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {displayedLogs.map((log) => (
+                          {displayedLogs.map((log) => {
+                            const cleanVisitor = String(log.visitor_pass?.visitor_name || log.visitor_name || "—").replace(/\\[rn]|[\r\n]+/g, " ").trim() || "—";
+                            const cleanPlate = String(log.visitor_pass?.vehicle_number || log.vehicle_number || "—").replace(/\\[rn]|[\r\n]+/g, " ").trim() || "—";
+                            const cleanPurpose = String(log.purpose || log.visitor_pass?.purpose || (log.access_method === "rfid" ? "Pre-Registered RFID" : "—")).replace(/\\[rn]|[\r\n]+/g, " ").trim() || "—";
+                            const hostName = log.visitor_pass?.resident?.full_name || "—";
+                            const hostUnit = log.visitor_pass?.resident?.flat_number || "Gate";
+                            return (
                             <tr key={log.id}>
-                              <td>{log.id}</td>
-                              <td>
+                              <td style={{ whiteSpace: "nowrap" }}>{log.id}</td>
+                              <td style={{ whiteSpace: "nowrap" }}>
                                 {log.visitor_pass?.id ? (
                                   <span className="pass-id-tag">{formatPassId(log.visitor_pass.id)}</span>
                                 ) : (
                                   <span className="badge badge-approved">{(log.access_method || "rfid").toUpperCase()}</span>
                                 )}
                               </td>
-                              <td>
-                                <span className={`badge badge-${log.action}`}>{log.action.toUpperCase()}</span>{" "}
-                                <span className="badge badge-not_inside" style={{ fontSize: "0.7rem" }}>{(log.access_method || "qr").toUpperCase()}</span>
+                              <td style={{ whiteSpace: "nowrap" }}>
+                                <div style={{ display: "inline-flex", alignItems: "center", gap: "5px", flexWrap: "nowrap" }}>
+                                  <span className={`badge badge-${log.action}`}>{log.action.toUpperCase()}</span>
+                                  <span className="badge badge-not_inside" style={{ fontSize: "0.7rem" }}>{(log.access_method || "qr").toUpperCase()}</span>
+                                </div>
                               </td>
-                              <td><strong>{log.visitor_pass?.visitor_name || log.visitor_name || "—"}</strong></td>
-                              <td><code>{log.visitor_pass?.vehicle_number || log.vehicle_number || "—"}</code></td>
-                              <td>{log.purpose || log.visitor_pass?.purpose || (log.access_method === "rfid" ? "Pre-Registered RFID" : "—")}</td>
-                              <td>{log.visitor_pass?.resident?.full_name || "—"} ({log.visitor_pass?.resident?.flat_number || "Gate"})</td>
-                              <td>{log.guard?.full_name || "—"}</td>
-                              <td>{formatDateTime(log.timestamp)}</td>
-                              <td>
+                              <td style={{ minWidth: "110px" }}><strong>{cleanVisitor}</strong></td>
+                              <td style={{ whiteSpace: "nowrap" }}><code>{cleanPlate}</code></td>
+                              <td>{cleanPurpose}</td>
+                              <td style={{ minWidth: "130px" }}>{hostName === "—" ? hostUnit : `${hostName} (${hostUnit})`}</td>
+                              <td style={{ whiteSpace: "nowrap" }}>{log.guard?.full_name || "—"}</td>
+                              <td style={{ whiteSpace: "nowrap", fontSize: "0.84rem" }}>{formatDateTime(log.timestamp)}</td>
+                              <td style={{ whiteSpace: "nowrap" }}>
                                 {log.visitor_pass && (log.visitor_pass.status === "in_campus" || log.visitor_pass.status === "used") ? (
                                   <button
                                     type="button"
@@ -1150,7 +1196,8 @@ export default function AdminDashboard() {
                                 )}
                               </td>
                             </tr>
-                          ))}
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>

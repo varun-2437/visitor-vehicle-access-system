@@ -311,8 +311,8 @@ class BackendStatusMonitor(
                 if (snap.dbActive) "#059669" else "#DC2626"
             ),
             ServiceRow(
-                "Railway API",
-                if (snap.backendActive) "Active" else "Sleeping / Offline",
+                "Backend API",
+                if (snap.backendActive) "Active" else "Offline",
                 if (snap.backendActive) "#059669" else "#DC2626"
             ),
             ServiceRow("ANPR Primary (AWS EC2)", ec2Label, ec2Tone),

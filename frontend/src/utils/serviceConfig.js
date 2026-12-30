@@ -2,7 +2,6 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../supabaseConfig";
 
 const VERCEL_SERVERLESS_URL =
   typeof window !== "undefined" ? window.location.origin : "https://visitor-vehicle-access-system.vercel.app";
-const RAILWAY_PRODUCTION_URL = "https://visitor-vehicle-access-system-production.up.railway.app";
 const HF_PLATE_READER_URL = "https://varun-77-vvas-plate-reader.hf.space/api/v1/plates";
 const EC2_DEFAULT_BACKEND_HOST = "api.fluffywoofminion.shop";
 const EC2_DEFAULT_PLATE_READER_HOST = "anpr.fluffywoofminion.shop";
@@ -44,9 +43,6 @@ export function formatAndValidateServiceHost(kind, mode, rawInput) {
     }
     if (mode === "vercel") {
       return { valid: true, formattedUrl: VERCEL_SERVERLESS_URL, error: "" };
-    }
-    if (mode === "railway") {
-      return { valid: true, formattedUrl: RAILWAY_PRODUCTION_URL, error: "" };
     }
     const effectiveBackendRaw = trimmed || (mode === "aws" ? EC2_DEFAULT_BACKEND_HOST : "");
     if (!effectiveBackendRaw) {
@@ -186,11 +182,40 @@ export function getBackendServiceConfig() {
   if (typeof window === "undefined") {
     return { mode: "auto", host: "", url: "" };
   }
-  return {
-    mode: localStorage.getItem(STORAGE_KEYS.backendMode) || "auto",
-    host: localStorage.getItem(STORAGE_KEYS.backendHost) || "",
-    url: localStorage.getItem(STORAGE_KEYS.backendUrl) || "",
-  };
+  const mode = localStorage.getItem(STORAGE_KEYS.backendMode) || "auto";
+  const host = localStorage.getItem(STORAGE_KEYS.backendHost) || "";
+  const url = localStorage.getItem(STORAGE_KEYS.backendUrl) || "";
+  if (mode === "railway" || url.includes("up.railway.app") || host.includes("up.railway.app")) {
+    localStorage.setItem(STORAGE_KEYS.backendMode, "auto");
+    localStorage.setItem(STORAGE_KEYS.backendHost, "");
+    localStorage.setItem(STORAGE_KEYS.backendUrl, "");
+    return { mode: "auto", host: "", url: "" };
+  }
+  return { mode, host, url };
+}
+
+export function formatAnprErrorMessage(err, serverMsg = "") {
+  const detail = String(err?.response?.data?.detail || err?.message || serverMsg || "").trim();
+  const status = err?.response?.status;
+  const lower = detail.toLowerCase();
+  const isInactive =
+    !detail ||
+    status === 404 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    lower.includes("network error") ||
+    lower.includes("timeout") ||
+    lower.includes("unreachable") ||
+    lower.includes("sleeping") ||
+    lower.includes("paused") ||
+    lower.includes("ec2") ||
+    lower.includes("hf space") ||
+    lower.includes("anpr model error");
+  if (isInactive) {
+    return "ANPR is not active right now. Start/wake the ANPR model in System Health or enter the plate manually.";
+  }
+  return detail;
 }
 
 export function saveBackendServiceConfig(mode, host, url) {

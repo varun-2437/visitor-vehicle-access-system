@@ -34,7 +34,6 @@ object ServiceSettingsDialog {
     private val backendModes = listOf(
         ModeOption("auto", "Auto (Vercel 24/7)"),
         ModeOption("vercel", "Vercel Serverless (24/7)"),
-        ModeOption("railway", "Railway Cloud"),
         ModeOption("aws", "AWS EC2"),
         ModeOption("mac", "Local Mac (LAN)"),
         ModeOption("custom", "Custom URL")
@@ -76,7 +75,6 @@ object ServiceSettingsDialog {
         val trimmed = raw.trim()
         return when (mode) {
             "auto", "vercel" -> FormatResult(true, SessionManager.DEFAULT_CAMERA_SERVER_URL.trimEnd('/'))
-            "railway" -> FormatResult(true, SessionManager.RAILWAY_CAMERA_SERVER_URL.trimEnd('/'))
             "custom" -> {
                 if (trimmed.isEmpty()) return FormatResult(false, "", "Enter a full backend URL")
                 val cand = if (trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)) trimmed else "https://$trimmed"

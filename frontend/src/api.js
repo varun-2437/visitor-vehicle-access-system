@@ -3,7 +3,7 @@ import QRCode from "qrcode";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./supabaseConfig";
 import { getBackendServiceConfig, getPlateReaderServiceConfig } from "./utils/serviceConfig";
 
-const RAILWAY_PRODUCTION_URL = "https://visitor-vehicle-access-system-production.up.railway.app";
+const FALLBACK_VERCEL_URL = "https://visitor-vehicle-access-system.vercel.app";
 
 export function resolveApiBaseUrl() {
   const customBackend = getBackendServiceConfig();
@@ -21,7 +21,7 @@ export function resolveApiBaseUrl() {
   if (typeof window !== "undefined" && window.location.origin) {
     return window.location.origin.replace(/\/+$/, "");
   }
-  return RAILWAY_PRODUCTION_URL;
+  return FALLBACK_VERCEL_URL;
 }
 
 export function resolveAssetUrl(assetPath) {

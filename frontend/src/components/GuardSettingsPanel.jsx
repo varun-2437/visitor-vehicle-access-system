@@ -21,7 +21,6 @@ import {
 const BACKEND_MODES = [
   { id: "auto", label: "Auto (LAN / Vercel)" },
   { id: "vercel", label: "Vercel Serverless (24/7)" },
-  { id: "railway", label: "Railway Cloud" },
   { id: "aws", label: "AWS EC2" },
   { id: "mac", label: "Local Mac (LAN)" },
   { id: "custom", label: "Custom URL" },
@@ -208,7 +207,7 @@ export default function GuardSettingsPanel({ setToast }) {
             <SettingsIcon size={18} /> Guard Console Service Settings
           </h3>
           <p className="muted" style={{ margin: "4px 0 0", fontSize: "13px" }}>
-            Choose where the Backend API and Plate Reader (ANPR) run (AWS EC2, Local Mac LAN, Hugging Face, or Railway).
+            Choose where the Backend API and Plate Reader (ANPR) run (Vercel Serverless, AWS EC2, Local Mac LAN, or Hugging Face).
           </p>
         </div>
       </div>

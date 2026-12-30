@@ -134,7 +134,7 @@ export default function PermanentVehicleCard({ ownerRole = "parent", user }) {
 
   if (loading) {
     return (
-      <div className="card" style={{ marginBottom: "20px", padding: "20px" }}>
+      <div className="panel" style={{ marginBottom: "20px", padding: "20px" }}>
         <p style={{ margin: 0, color: "var(--text-muted)" }}>Loading permanent vehicle registration...</p>
       </div>
     );
@@ -143,7 +143,7 @@ export default function PermanentVehicleCard({ ownerRole = "parent", user }) {
   const badge = statusMeta(record);
 
   return (
-    <div className="card" style={{ marginBottom: "22px", border: "1px solid var(--border)" }}>
+    <div className="panel" style={{ marginBottom: "22px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", flexWrap: "wrap", marginBottom: "14px" }}>
         <div>
           <h3 style={{ margin: 0, fontSize: "1.08rem" }}>

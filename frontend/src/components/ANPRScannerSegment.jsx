@@ -3,6 +3,7 @@ import API from "../api";
 import { formatDateTime, formatPassId } from "../utils/datetime";
 import { exportToCSV } from "../utils/exportCsv";
 import { downscaleImageFile } from "../utils/imageResize";
+import { formatAnprErrorMessage } from "../utils/serviceConfig";
 import {
   CarIcon,
   CarPlateIcon,
@@ -38,8 +39,8 @@ export default function ANPRScannerSegment({
   defaultAction = "entry",
 }) {
   const [gateAction, setGateAction] = useState(defaultAction); // "entry" or "exit"
-  // Camera input modes: "phone_qr", "local_cam", "ip_stream", "upload", "simulator"
-  const [inputMode, setInputMode] = useState("phone_qr");
+  // Camera input modes: "upload", "local_cam", "phone_qr"
+  const [inputMode, setInputMode] = useState("upload");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [detectedResult, setDetectedResult] = useState(null);
@@ -349,7 +350,7 @@ export default function ANPRScannerSegment({
         const nextPct = Math.min(92, prev.pct + step);
         return {
           pct: nextPct,
-          label: nextPct < 45 ? "Uploading snapshot to Railway backend..." : "Running YOLO11l + TrOCR ANPR model...",
+          label: nextPct < 45 ? "Uploading snapshot to ANPR service..." : "Running YOLO11l + TrOCR ANPR model...",
           detail: nextPct < 45 ? "Sending optimized image..." : "Locating plate & reading characters...",
         };
       });
@@ -404,7 +405,7 @@ export default function ANPRScannerSegment({
             uploadPct > prev.pct
               ? {
                   pct: Math.min(50, uploadPct),
-                  label: uploadPct >= 48 ? "Running YOLO11l + TrOCR ANPR model..." : "Uploading snapshot to Railway backend...",
+                  label: uploadPct >= 48 ? "Running YOLO11l + TrOCR ANPR model..." : "Uploading snapshot to ANPR service...",
                   detail: uploadPct >= 48 ? "Analyzing plate on active ANPR engine..." : `Uploaded ${Math.round((evt.loaded / evt.total) * 100)}%`,
                 }
               : prev
@@ -412,10 +413,11 @@ export default function ANPRScannerSegment({
         },
       });
       if (!res.data.success || !res.data.detected_plate) {
-        setError(res.data.message || "No vehicle license plate detected. Please provide a clear, well-lit snapshot.");
+        const friendlyMsg = formatAnprErrorMessage(null, res.data?.message || "No vehicle license plate detected. Please provide a clear, well-lit snapshot.");
+        setError(friendlyMsg);
         setToast?.({
-          message: res.data.message || "No plate detected in image.",
-          type: "warning",
+          message: friendlyMsg,
+          type: friendlyMsg.includes("not active") ? "error" : "warning",
         });
       } else {
         handleModelInferenceSuccess(res.data, sourceLabel);
@@ -425,7 +427,7 @@ export default function ANPRScannerSegment({
         });
       }
     } catch (err) {
-      const msg = err.response?.data?.detail || "ANPR model error";
+      const msg = formatAnprErrorMessage(err);
       setError(msg);
       setToast?.({ message: msg, type: "error" });
     } finally {
@@ -604,17 +606,19 @@ export default function ANPRScannerSegment({
           </span>
 
           {/* Gate Action Toggle */}
-          <div className="gate-action-toggle-group" style={{ margin: 0 }}>
+          <div className="gate-action-buttons">
             <button
               type="button"
-              className={`gate-action-btn ${gateAction === "entry" ? "active" : ""}`}
+              className={`btn-action-toggle ${gateAction === "entry" ? "active-entry" : ""}`}
+              style={{ padding: "6px 14px", fontSize: "0.85rem" }}
               onClick={() => setGateAction("entry")}
             >
               <VehicleEntryIcon size={16} /> Vehicle Entry
             </button>
             <button
               type="button"
-              className={`gate-action-btn ${gateAction === "exit" ? "active" : ""}`}
+              className={`btn-action-toggle ${gateAction === "exit" ? "active-exit" : ""}`}
+              style={{ padding: "6px 14px", fontSize: "0.85rem" }}
               onClick={() => setGateAction("exit")}
             >
               <VehicleExitIcon size={16} /> Vehicle Exit
@@ -638,10 +642,10 @@ export default function ANPRScannerSegment({
             <div className="anpr-input-tabs">
               <button
                 type="button"
-                className={`anpr-input-tab-btn ${inputMode === "phone_qr" ? "active" : ""}`}
-                onClick={() => { setInputMode("phone_qr"); stopLocalCamera(); }}
+                className={`anpr-input-tab-btn ${inputMode === "upload" ? "active" : ""}`}
+                onClick={() => { setInputMode("upload"); stopLocalCamera(); }}
               >
-                <SmartphoneIcon size={14} style={{ marginRight: "5px" }} /> Wireless Phone Camera
+                <ImageIcon size={14} style={{ marginRight: "5px" }} /> Upload Photo
               </button>
               <button
                 type="button"
@@ -652,24 +656,10 @@ export default function ANPRScannerSegment({
               </button>
               <button
                 type="button"
-                className={`anpr-input-tab-btn ${inputMode === "ip_stream" ? "active" : ""}`}
-                onClick={() => { setInputMode("ip_stream"); stopLocalCamera(); }}
+                className={`anpr-input-tab-btn ${inputMode === "phone_qr" ? "active" : ""}`}
+                onClick={() => { setInputMode("phone_qr"); stopLocalCamera(); }}
               >
-                <GlobeIcon size={14} style={{ marginRight: "5px" }} /> Phone IP Stream
-              </button>
-              <button
-                type="button"
-                className={`anpr-input-tab-btn ${inputMode === "upload" ? "active" : ""}`}
-                onClick={() => { setInputMode("upload"); stopLocalCamera(); }}
-              >
-                <ImageIcon size={14} style={{ marginRight: "5px" }} /> Upload Photo
-              </button>
-              <button
-                type="button"
-                className={`anpr-input-tab-btn ${inputMode === "simulator" ? "active" : ""}`}
-                onClick={() => { setInputMode("simulator"); stopLocalCamera(); }}
-              >
-                <ZapIcon size={14} style={{ marginRight: "5px" }} /> Simulator
+                <SmartphoneIcon size={14} style={{ marginRight: "5px" }} /> Wireless Phone Camera
               </button>
             </div>
           </div>
@@ -890,56 +880,7 @@ export default function ANPRScannerSegment({
             </div>
           )}
 
-          {/* ── Option 3: Phone IP Camera Stream (IP Webcam / RTSP / Snapshot URL) ── */}
-          {inputMode === "ip_stream" && (
-            <div>
-              <p style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginBottom: "12px" }}>
-                Use apps like <strong>IP Webcam</strong> (Android) or <strong>Live-Reporter</strong> (iOS). Enter the phone's local stream snapshot URL below:
-              </p>
-
-              <div style={{ display: "flex", gap: "8px", marginBottom: "12px" }}>
-                <input
-                  type="text"
-                  value={streamUrl}
-                  onChange={(e) => setStreamUrl(e.target.value)}
-                  placeholder="e.g. http://192.168.1.15:8080/shot.jpg"
-                  style={{
-                    flex: 1,
-                    padding: "8px 12px",
-                    fontSize: "0.85rem",
-                    borderRadius: "6px",
-                    border: "1px solid var(--border)",
-                    background: "var(--bg-input)",
-                    color: "var(--text)",
-                    fontFamily: "monospace",
-                  }}
-                />
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={loading || !streamUrl.trim()}
-                  onClick={() => handleFetchIpStream(false)}
-                  style={{ display: "flex", alignItems: "center", gap: "6px" }}
-                >
-                  <CpuIcon size={14} /> Fetch & Detect
-                </button>
-              </div>
-
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "8px 12px", background: "var(--bg-input)", borderRadius: "6px", fontSize: "0.82rem" }}>
-                <input
-                  type="checkbox"
-                  id="auto-fetch-ip"
-                  checked={autoFetchIp}
-                  onChange={(e) => setAutoFetchIp(e.target.checked)}
-                />
-                <label htmlFor="auto-fetch-ip" style={{ cursor: "pointer", color: "var(--text)" }}>
-                  Auto-poll frame every 3.5 seconds from phone stream
-                </label>
-              </div>
-            </div>
-          )}
-
-          {/* ── Option 4: Upload Photo ── */}
+          {/* ── Option 2: Upload Photo ── */}
           {inputMode === "upload" && (
             <div style={{ textAlign: "center", padding: "24px 16px", border: "2px dashed var(--border)", borderRadius: "var(--radius)", background: "var(--bg-input)" }}>
               <CarIcon size={36} style={{ color: "var(--primary)", marginBottom: "8px" }} />
@@ -985,50 +926,6 @@ export default function ANPRScannerSegment({
             </div>
           )}
 
-          {/* ── Option 5: Simulator ── */}
-          {inputMode === "simulator" && (
-            <div>
-              <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: "12px" }}>
-                Select an arriving vehicle from the gate sensor queue or active passes to simulate automated ANPR plate reading:
-              </p>
-
-              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                {sampleVehicles.map((s, idx) => (
-                  <div
-                    key={idx}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      padding: "8px 12px",
-                      background: "var(--bg-input)",
-                      borderRadius: "6px",
-                      border: "1px solid var(--border)",
-                    }}
-                  >
-                    <div>
-                      <strong style={{ fontFamily: "monospace", fontSize: "0.95rem", color: "var(--primary)" }}>
-                        {s.vehicle_number}
-                      </strong>
-                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                        {s.visitor_name} ({s.flat_number || "Gate"}) • {s.purpose}
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-outline"
-                      disabled={loading}
-                      onClick={() => handleSimulatePlate(s.vehicle_number)}
-                      style={{ fontSize: "0.75rem", display: "flex", alignItems: "center", gap: "4px" }}
-                    >
-                      <CpuIcon size={12} /> Run Model
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Right Column: Model Detection & Verification Results */}
