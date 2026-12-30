@@ -156,7 +156,7 @@ export default async function handler(req, res) {
   if (!skipLog && imageBuffer && imageBuffer.length > 0 && imageBuffer.length <= 450000) {
     try {
       await callSupabaseRpc("vvas_save_anpr_sample", {
-        p_plate_text: detectedPlate,
+        p_plate_number: detectedPlate,
         p_confidence: Math.round(confidence * 100),
         p_image_data: `data:image/jpeg;base64,${imageBuffer.toString("base64")}`,
         p_source: engineUsed,

@@ -39,6 +39,7 @@ export default function AdminDashboard() {
   const [apiKeys, setApiKeys] = useState([]);
   const [anprSamples, setAnprSamples] = useState([]);
   const [loadingSamples, setLoadingSamples] = useState(false);
+  const [previewSample, setPreviewSample] = useState(null);
   const [activeTab, setActiveTab] = useState("pending");
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -113,7 +114,17 @@ export default function AdminDashboard() {
     fetchUsers();
     fetchLogs();
     fetchApiKeys();
+    fetchAnprSamples();
   }, []);
+
+  const fetchAnprSamples = async () => {
+    try {
+      const res = await API.get("/api/admin/anpr-samples");
+      setAnprSamples(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      // ignore initial count error
+    }
+  };
 
   const fetchApiKeys = async () => {
     try {
@@ -692,7 +703,13 @@ export default function AdminDashboard() {
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: "14px", marginTop: "12px" }}>
                 {anprSamples.map((s) => (
                   <div key={s.id} style={{ border: "1px solid var(--border)", borderRadius: "10px", overflow: "hidden", background: "var(--bg-input)" }}>
-                    <img src={s.image_data} alt={s.plate_number} style={{ width: "100%", height: "130px", objectFit: "cover", display: "block", background: "#0f172a" }} />
+                    <img
+                      src={s.image_data}
+                      alt={s.plate_number}
+                      onClick={() => setPreviewSample(s)}
+                      title="Click to inspect full photo"
+                      style={{ width: "100%", height: "140px", objectFit: "cover", display: "block", background: "#0f172a", cursor: "pointer" }}
+                    />
                     <div style={{ padding: "10px 12px" }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}>
                         <strong style={{ fontSize: "1rem", letterSpacing: "0.04em" }}>{s.plate_number}</strong>
@@ -701,22 +718,78 @@ export default function AdminDashboard() {
                       <div style={{ fontSize: "0.74rem", color: "var(--text-muted)", marginTop: "4px" }}>
                         {formatDateTime(s.created_at)}
                       </div>
-                      <button
-                        type="button"
-                        className="btn btn-outline btn-sm"
-                        style={{ marginTop: "8px", width: "100%", color: "var(--danger, #dc2626)" }}
-                        onClick={async () => {
-                          await API.delete(`/api/admin/anpr-samples/${s.id}`);
-                          setAnprSamples((prev) => prev.filter((item) => item.id !== s.id));
-                        }}
-                      >
-                        <TrashIcon size={13} /> Delete
-                      </button>
+                      <div style={{ display: "flex", gap: "6px", marginTop: "8px" }}>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          style={{ flex: 1 }}
+                          onClick={() => setPreviewSample(s)}
+                        >
+                          View
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          style={{ flex: 1, color: "var(--danger, #dc2626)" }}
+                          onClick={async () => {
+                            await API.delete(`/api/admin/anpr-samples/${s.id}`);
+                            setAnprSamples((prev) => prev.filter((item) => item.id !== s.id));
+                          }}
+                        >
+                          <TrashIcon size={13} /> Delete
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {previewSample && (
+          <div
+            onClick={() => setPreviewSample(null)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              background: "rgba(15, 23, 42, 0.78)",
+              zIndex: 9999,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "16px",
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                background: "#ffffff",
+                color: "#0f172a",
+                borderRadius: "14px",
+                maxWidth: "680px",
+                width: "100%",
+                overflow: "hidden",
+                boxShadow: "0 20px 50px rgba(0,0,0,0.35)",
+              }}
+            >
+              <img
+                src={previewSample.image_data}
+                alt={previewSample.plate_number}
+                style={{ width: "100%", maxHeight: "70vh", objectFit: "contain", background: "#0f172a", display: "block" }}
+              />
+              <div style={{ padding: "14px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+                <div>
+                  <strong style={{ fontSize: "1.15rem", letterSpacing: "0.05em" }}>{previewSample.plate_number}</strong>
+                  <div style={{ fontSize: "0.82rem", color: "#475569", marginTop: "2px" }}>
+                    {Math.round(Number(previewSample.confidence || 0))}% confidence • {formatDateTime(previewSample.created_at)}
+                  </div>
+                </div>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => setPreviewSample(null)}>
+                  Close
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
@@ -778,6 +851,52 @@ export default function AdminDashboard() {
                 </table>
               </div>
             )}
+          </div>
+        )}
+
+        {previewSample && (
+          <div
+            onClick={() => setPreviewSample(null)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              background: "rgba(15, 23, 42, 0.78)",
+              zIndex: 9999,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "16px",
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                background: "#ffffff",
+                color: "#0f172a",
+                borderRadius: "14px",
+                maxWidth: "680px",
+                width: "100%",
+                overflow: "hidden",
+                boxShadow: "0 20px 50px rgba(0,0,0,0.35)",
+              }}
+            >
+              <img
+                src={previewSample.image_data}
+                alt={previewSample.plate_number}
+                style={{ width: "100%", maxHeight: "70vh", objectFit: "contain", background: "#0f172a", display: "block" }}
+              />
+              <div style={{ padding: "14px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+                <div>
+                  <strong style={{ fontSize: "1.15rem", letterSpacing: "0.05em" }}>{previewSample.plate_number}</strong>
+                  <div style={{ fontSize: "0.82rem", color: "#475569", marginTop: "2px" }}>
+                    {Math.round(Number(previewSample.confidence || 0))}% confidence • {formatDateTime(previewSample.created_at)}
+                  </div>
+                </div>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => setPreviewSample(null)}>
+                  Close
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
@@ -893,6 +1012,52 @@ export default function AdminDashboard() {
                 </table>
               </div>
             )}
+          </div>
+        )}
+
+        {previewSample && (
+          <div
+            onClick={() => setPreviewSample(null)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              background: "rgba(15, 23, 42, 0.78)",
+              zIndex: 9999,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "16px",
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                background: "#ffffff",
+                color: "#0f172a",
+                borderRadius: "14px",
+                maxWidth: "680px",
+                width: "100%",
+                overflow: "hidden",
+                boxShadow: "0 20px 50px rgba(0,0,0,0.35)",
+              }}
+            >
+              <img
+                src={previewSample.image_data}
+                alt={previewSample.plate_number}
+                style={{ width: "100%", maxHeight: "70vh", objectFit: "contain", background: "#0f172a", display: "block" }}
+              />
+              <div style={{ padding: "14px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+                <div>
+                  <strong style={{ fontSize: "1.15rem", letterSpacing: "0.05em" }}>{previewSample.plate_number}</strong>
+                  <div style={{ fontSize: "0.82rem", color: "#475569", marginTop: "2px" }}>
+                    {Math.round(Number(previewSample.confidence || 0))}% confidence • {formatDateTime(previewSample.created_at)}
+                  </div>
+                </div>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => setPreviewSample(null)}>
+                  Close
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
