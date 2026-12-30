@@ -4,6 +4,7 @@ const VERCEL_SERVERLESS_URL =
   typeof window !== "undefined" ? window.location.origin : "https://visitor-vehicle-access-system.vercel.app";
 const RAILWAY_PRODUCTION_URL = "https://visitor-vehicle-access-system-production.up.railway.app";
 const HF_PLATE_READER_URL = "https://varun-77-vvas-plate-reader.hf.space/api/v1/plates";
+const EC2_DEFAULT_BACKEND_HOST = "api.fluffywoofminion.shop";
 const EC2_DEFAULT_PLATE_READER_HOST = "anpr.fluffywoofminion.shop";
 
 const STORAGE_KEYS = {
@@ -47,20 +48,21 @@ export function formatAndValidateServiceHost(kind, mode, rawInput) {
     if (mode === "railway") {
       return { valid: true, formattedUrl: RAILWAY_PRODUCTION_URL, error: "" };
     }
-    if (!trimmed) {
+    const effectiveBackendRaw = trimmed || (mode === "aws" ? EC2_DEFAULT_BACKEND_HOST : "");
+    if (!effectiveBackendRaw) {
       return {
         valid: false,
         formattedUrl: "",
         error: mode === "mac"
           ? "Enter your Mac LAN IP (e.g. 192.168.1.15)"
           : mode === "aws"
-          ? "Enter your AWS EC2 IP or domain (e.g. 54.66.207.118)"
+          ? "Enter your AWS EC2 IP or domain (e.g. api.fluffywoofminion.shop)"
           : "Enter a full backend URL (e.g. https://api.example.com)",
       };
     }
 
     if (mode === "custom") {
-      const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+      const candidate = /^https?:\/\//i.test(effectiveBackendRaw) ? effectiveBackendRaw : `https://${effectiveBackendRaw}`;
       try {
         const parsed = new URL(candidate);
         if (!parsed.hostname) throw new Error("Missing host");
@@ -70,7 +72,7 @@ export function formatAndValidateServiceHost(kind, mode, rawInput) {
       }
     }
 
-    const stripped = trimmed.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+    const stripped = effectiveBackendRaw.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
     const ipMatch = stripped.match(IPV4_WITH_PORT_RE);
     if (ipMatch) {
       if (!isValidIpv4(ipMatch[1]) || !isValidPort(ipMatch[2])) {
@@ -88,8 +90,8 @@ export function formatAndValidateServiceHost(kind, mode, rawInput) {
       return { valid: true, formattedUrl: `http://localhost:${portMatch[1] || "8000"}`, error: "" };
     }
 
-    if (/^https?:\/\//i.test(trimmed) || DOMAIN_OR_HOST_RE.test(stripped)) {
-      const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${stripped}`;
+    if (/^https?:\/\//i.test(effectiveBackendRaw) || DOMAIN_OR_HOST_RE.test(stripped)) {
+      const candidate = /^https?:\/\//i.test(effectiveBackendRaw) ? effectiveBackendRaw : `https://${stripped}`;
       try {
         const parsed = new URL(candidate);
         if (!parsed.hostname || !parsed.hostname.includes(".")) {

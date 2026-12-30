@@ -248,7 +248,7 @@ export default function GuardSettingsPanel({ setToast }) {
               {backendMode === "mac"
                 ? "Mac LAN IP (auto-formats to http://<ip>:8000)"
                 : backendMode === "aws"
-                ? "AWS EC2 Public IP or Domain (auto-formats to http://<ip>:8000 or https://<domain>)"
+                ? "AWS EC2 Domain or IP (blank defaults to api.fluffywoofminion.shop)"
                 : "Full Backend URL"}
             </label>
             <input
@@ -263,7 +263,7 @@ export default function GuardSettingsPanel({ setToast }) {
                 backendMode === "mac"
                   ? "192.168.1.15"
                   : backendMode === "aws"
-                  ? "54.66.207.118"
+                  ? "api.fluffywoofminion.shop"
                   : "https://api.example.com"
               }
               style={{ width: "100%", maxWidth: "420px" }}

@@ -49,6 +49,7 @@ object ServiceSettingsDialog {
     )
 
     private const val HF_URL = "https://varun-77-vvas-plate-reader.hf.space/api/v1/plates"
+    private const val EC2_DEFAULT_BACKEND_HOST = "api.fluffywoofminion.shop"
     private const val EC2_DEFAULT_HOST = "anpr.fluffywoofminion.shop"
 
     private val ipv4PortRegex = Regex("^(\\d{1,3}(?:\\.\\d{1,3}){3})(?::(\\d{1,5}))?$")
@@ -88,11 +89,11 @@ object ServiceSettingsDialog {
                 }
             }
             else -> {
-                if (trimmed.isEmpty()) {
-                    val msg = if (mode == "mac") "Enter Mac LAN IP (e.g. 192.168.1.15)" else "Enter EC2 IP or domain"
-                    return FormatResult(false, "", msg)
+                val effective = if (trimmed.isEmpty() && mode == "aws") EC2_DEFAULT_BACKEND_HOST else trimmed
+                if (effective.isEmpty()) {
+                    return FormatResult(false, "", "Enter Mac LAN IP (e.g. 192.168.1.15)")
                 }
-                val stripped = trimmed.replace(Regex("^https?://", RegexOption.IGNORE_CASE), "").substringBefore("/")
+                val stripped = effective.replace(Regex("^https?://", RegexOption.IGNORE_CASE), "").substringBefore("/")
                 val ipMatch = ipv4PortRegex.matchEntire(stripped)
                 if (ipMatch != null) {
                     val ip = ipMatch.groupValues[1]
@@ -107,8 +108,8 @@ object ServiceSettingsDialog {
                     if (!isValidPort(port)) return FormatResult(false, "", "Invalid localhost port")
                     return FormatResult(true, "http://localhost:${port.ifBlank { "8000" }}")
                 }
-                if (trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true) || (hostPortRegex.matches(stripped) && stripped.contains("."))) {
-                    val cand = if (trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)) trimmed else "https://$stripped"
+                if (effective.startsWith("http://", true) || effective.startsWith("https://", true) || (hostPortRegex.matches(stripped) && stripped.contains("."))) {
+                    val cand = if (effective.startsWith("http://", true) || effective.startsWith("https://", true)) effective else "https://$stripped"
                     return FormatResult(true, cand.trimEnd('/'))
                 }
                 FormatResult(false, "", "Enter a valid IPv4 (e.g. 192.168.1.15) or domain")
@@ -264,7 +265,7 @@ object ServiceSettingsDialog {
             etBackendHost.visibility = if (bMode in listOf("aws", "mac", "custom")) View.VISIBLE else View.GONE
             etBackendHost.hint = when (bMode) {
                 "mac" -> "Mac LAN IP (e.g. 192.168.1.15)"
-                "aws" -> "EC2 IP or domain (e.g. 54.66.207.118)"
+                "aws" -> "EC2 domain or IP (blank = api.fluffywoofminion.shop)"
                 else -> "Full Backend URL (https://...)"
             }
             val bRes = formatBackend(bMode, etBackendHost.text.toString())
