@@ -11,6 +11,7 @@ import CampusVehicleStats from "../components/CampusVehicleStats";
 import ANPRScannerSegment from "../components/ANPRScannerSegment";
 import RfidRegistryPanel from "../components/RfidRegistryPanel";
 import PermanentVehiclesPanel from "../components/PermanentVehiclesPanel";
+import GuardSettingsPanel from "../components/GuardSettingsPanel";
 import {
   KeyboardIcon,
   SearchIcon,
@@ -33,6 +34,7 @@ import {
   PrinterIcon,
   CarPlateIcon,
   CpuIcon,
+  SettingsIcon,
 } from "../components/Icons";
 
 export default function GuardDashboard() {
@@ -809,6 +811,13 @@ export default function GuardDashboard() {
           >
             <QrTicketIcon size={16} /> Permanent Vehicles
           </button>
+          <button
+            className={`tab ${activeTab === "settings" ? "active" : ""}`}
+            onClick={() => setActiveTab("settings")}
+            style={{ display: "flex", alignItems: "center", gap: "6px" }}
+          >
+            <SettingsIcon size={16} /> Settings
+          </button>
         </div>
 
         {/* Tab 1: Gate Scanner & Manual Entry */}
@@ -1220,6 +1229,10 @@ export default function GuardDashboard() {
 
         {activeTab === "permanent" && (
           <PermanentVehiclesPanel isAdmin={false} onChanged={fetchTodayData} setToast={setToast} />
+        )}
+
+        {activeTab === "settings" && (
+          <GuardSettingsPanel setToast={setToast} />
         )}
 
         {/* Tab 3: Today's Entry / Exit Activity Logs */}

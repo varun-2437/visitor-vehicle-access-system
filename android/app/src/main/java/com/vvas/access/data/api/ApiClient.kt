@@ -42,6 +42,14 @@ object ApiClient {
                     sessionManager.currentUser?.id?.let { uid ->
                         camReqBuilder.header("X-VVAS-User-Id", uid.toString())
                     }
+                    val pMode = sessionManager.plateReaderMode
+                    if (pMode != "auto") {
+                        camReqBuilder.header("X-Plate-Reader-Mode", pMode)
+                        val pUrl = sessionManager.plateReaderUrl
+                        if (pUrl.isNotBlank()) {
+                            camReqBuilder.header("X-Plate-Reader-Url", pUrl)
+                        }
+                    }
                     return@Interceptor chain.proceed(camReqBuilder.build())
                 }
 

@@ -1,10 +1,15 @@
 import axios from "axios";
 import QRCode from "qrcode";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./supabaseConfig";
+import { getBackendServiceConfig, getPlateReaderServiceConfig } from "./utils/serviceConfig";
 
 const RAILWAY_PRODUCTION_URL = "https://visitor-vehicle-access-system-production.up.railway.app";
 
 export function resolveApiBaseUrl() {
+  const customBackend = getBackendServiceConfig();
+  if (customBackend.mode !== "auto" && customBackend.url) {
+    return customBackend.url.replace(/\/+$/, "");
+  }
   const envBase = (import.meta.env.VITE_API_BASE_URL || "").trim().replace(/\/+$/, "");
   if (envBase) return envBase;
   const hostname = (typeof window !== "undefined" && window.location.hostname) || "localhost";
@@ -503,10 +508,19 @@ const API = axios.create({
         config,
       };
     }
+    // Dynamically apply user-selected Backend API base URL & Plate Reader routing headers
+    config.baseURL = resolveApiBaseUrl();
+    const plateCfg = getPlateReaderServiceConfig();
+    config.headers = config.headers || {};
+    if (plateCfg.mode && plateCfg.mode !== "auto") {
+      config.headers["X-Plate-Reader-Mode"] = plateCfg.mode;
+      if (plateCfg.url) {
+        config.headers["X-Plate-Reader-Url"] = plateCfg.url;
+      }
+    }
     // Carry over Supabase-mode user identity to local FastAPI (/api/anpr/*)
     const user = getStoredUser();
     const token = localStorage.getItem("token") || localStorage.getItem("vvas_token") || "vvas-supabase-session";
-    config.headers = config.headers || {};
     config.headers["Authorization"] = `Bearer ${token}`;
     if (user?.id) {
       config.headers["X-VVAS-User-Id"] = String(user.id);

@@ -48,6 +48,18 @@ class AccountProfileFragment : Fragment() {
             binding.btnProfilePermanentVehicle.visibility = View.GONE
         }
 
+        if (role == "guard" || role == "admin") {
+            binding.btnProfileServiceSettings.visibility = View.VISIBLE
+            binding.btnProfileServiceSettings.setOnClickListener {
+                com.vvas.access.utils.ServiceSettingsDialog.show(
+                    requireContext(),
+                    viewLifecycleOwner.lifecycleScope
+                )
+            }
+        } else {
+            binding.btnProfileServiceSettings.visibility = View.GONE
+        }
+
         binding.btnProfileChangePassword.setOnClickListener {
             PasswordChangeDialog.show(requireContext(), viewLifecycleOwner.lifecycleScope)
         }

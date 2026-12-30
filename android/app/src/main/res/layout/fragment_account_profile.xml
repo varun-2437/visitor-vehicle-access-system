@@ -92,6 +92,24 @@
                     app:strokeColor="@color/primary_crimson" />
 
                 <Button
+                    android:id="@+id/btnProfileServiceSettings"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:minHeight="48dp"
+                    android:paddingVertical="10dp"
+                    android:singleLine="true"
+                    android:text="Service Settings (Backend &amp; ANPR)"
+                    android:textAllCaps="false"
+                    android:textColor="@color/primary_crimson"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    app:cornerRadius="10dp"
+                    app:strokeColor="@color/primary_crimson" />
+
+                <Button
                     android:id="@+id/btnProfileChangePassword"
                     android:layout_width="match_parent"
                     android:layout_height="46dp"

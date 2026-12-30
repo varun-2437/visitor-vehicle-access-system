@@ -18,6 +18,14 @@ Image.MAX_IMAGE_PIXELS = 24_000_000
 app.config["MAX_CONTENT_LENGTH"] = MAX_IMAGE_SIZE + 64 * 1024
 app.config["PLATE_DATABASE"] = Path(app.instance_path) / "plates.sqlite3"
 reader = PlateReader()
+
+
+@app.after_request
+def add_cors_headers(response):
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+    return response
 HISTORY_SORTS = {
     "newest": ("Newest first", "id DESC"),
     "confidence-high": ("Highest confidence", "confidence DESC, id DESC"),

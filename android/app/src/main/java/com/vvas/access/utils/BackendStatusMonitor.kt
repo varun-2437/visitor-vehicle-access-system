@@ -192,6 +192,12 @@ class BackendStatusMonitor(
                             requestMethod = "GET"
                             connectTimeout = connTimeout
                             readTimeout = netReadTimeout
+                            if (session.plateReaderMode != "auto") {
+                                setRequestProperty("X-Plate-Reader-Mode", session.plateReaderMode)
+                                if (session.plateReaderUrl.isNotBlank()) {
+                                    setRequestProperty("X-Plate-Reader-Url", session.plateReaderUrl)
+                                }
+                            }
                         }
                         if (conn.responseCode in 200..299) {
                             val body = conn.inputStream.bufferedReader().use { it.readText() }

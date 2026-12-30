@@ -6,6 +6,7 @@ import OfflineBanner from "./OfflineBanner";
 import vmsLogo from "../assets/vms_logo.svg";
 import API, { resolveApiBaseUrl } from "../api";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../supabaseConfig";
+import { getPlateReaderServiceConfig } from "../utils/serviceConfig";
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
   const controller = new AbortController();
@@ -62,9 +63,16 @@ export default function Navbar() {
       .then((res) => setDbActive(res.ok))
       .catch(() => setDbActive(false));
 
+    const plateCfg = getPlateReaderServiceConfig();
+    const plateHeaders = {};
+    if (plateCfg.mode && plateCfg.mode !== "auto") {
+      plateHeaders["X-Plate-Reader-Mode"] = plateCfg.mode;
+      if (plateCfg.url) plateHeaders["X-Plate-Reader-Url"] = plateCfg.url;
+    }
+
     const backendPromise = fetchWithTimeout(
       `${base}/api/anpr/network-info${wake ? "?wake=true" : ""}`,
-      {},
+      { headers: plateHeaders },
       netTimeout
     )
       .then(async (res) => {
@@ -133,8 +141,13 @@ export default function Navbar() {
 
   useEffect(() => {
     checkAllServices(false);
+    const onConfigUpdate = () => checkAllServices(false);
+    window.addEventListener("vvas:service-config-updated", onConfigUpdate);
     const t = setInterval(() => checkAllServices(false), 15000);
-    return () => clearInterval(t);
+    return () => {
+      window.removeEventListener("vvas:service-config-updated", onConfigUpdate);
+      clearInterval(t);
+    };
   }, []);
 
   useEffect(() => {

@@ -212,6 +212,8 @@ def run_anpr_inference(
     manual_hint: Optional[str] = None,
     allow_slow_ocr: bool = True,
     save_sample: bool = True,
+    plate_reader_mode: Optional[str] = None,
+    plate_reader_url: Optional[str] = None,
 ) -> dict:
     """
     Real AI Model Ingestion & Inference:
@@ -234,18 +236,13 @@ def run_anpr_inference(
         engine_used = "manual"
 
     elif image_bytes and len(image_bytes) > 0:
-        # ── Tier 0: Plate Reader HTTP Service (EC2 / HF ZeroGPU / Mac Tunnel with auto-failover) ──
+        # ── Tier 0: Plate Reader HTTP Service (Runtime/Header Override or EC2 -> HF failover) ──
         if allow_slow_ocr:
             send_bytes = _downscale_for_anpr(image_bytes, max_dim=1280)
-            endpoints = []
-            primary = os.getenv("PLATE_READER_URL", "http://127.0.0.1:7860/api/v1/plates").strip()
-            fallback = os.getenv("PLATE_READER_FALLBACK_URL", "").strip()
-            for ep in (primary, fallback):
-                if ep and ep not in endpoints:
-                    endpoints.append(ep)
+            endpoints = _resolve_plate_reader_endpoints(plate_reader_mode, plate_reader_url)
 
             for ep in endpoints:
-                ep_kind = "hf_fallback" if ".hf.space" in ep else "ec2"
+                ep_kind = "hf_fallback" if ".hf.space" in ep else ("mac_local" if any(h in ep for h in ("127.0.0.1", "localhost", "192.168.", "10.", "172.")) else "ec2")
                 try:
                     plate_res = _invoke_plate_reader(ep, send_bytes, allow_slow_ocr, start_time, save_sample=save_sample)
                     if plate_res:
@@ -256,9 +253,10 @@ def run_anpr_inference(
                     break
                 except Exception as e:
                     print(f"[Plate Reader Service Note] ({ep}): {e}")
+                    label = "HF Space" if ep_kind == "hf_fallback" else ("Local Mac" if ep_kind == "mac_local" else "AWS EC2")
                     error_detail = (
-                        f"Plate Reader service unreachable at {'HF Space' if ep_kind == 'hf_fallback' else 'EC2'}. "
-                        "Check System Health to verify active ANPR nodes."
+                        f"Plate Reader service unreachable at {label} ({ep}). "
+                        "Check Settings or System Health to verify active ANPR nodes."
                     )
 
     elapsed_ms = round((time.time() - start_time) * 1000, 2)
@@ -277,10 +275,13 @@ def run_anpr_inference(
 
 @router.post("/detect-plate", response_model=ANPRDetectResponse)
 async def detect_vehicle_plate(
+    request: Request,
     file: Optional[UploadFile] = File(None),
     image_base64: Optional[str] = Form(None),
     mock_plate: Optional[str] = Form(None),
     skip_sample_log: bool = Form(False),
+    plate_reader_mode: Optional[str] = Form(None),
+    plate_reader_url: Optional[str] = Form(None),
     db: Session = Depends(get_db),
     current_user: Optional[User] = Depends(get_optional_user),
 ):
@@ -289,6 +290,8 @@ async def detect_vehicle_plate(
     extracts the number plate, and looks up matching pre-approved visitor passes.
     """
     image_bytes = None
+    hdr_mode = (plate_reader_mode or request.headers.get("X-Plate-Reader-Mode") or "").strip().lower() or None
+    hdr_url = (plate_reader_url or request.headers.get("X-Plate-Reader-Url") or "").strip() or None
 
     # Case 1: Image sent as multipart file upload (from guard camera or file chooser)
     if file:
@@ -308,6 +311,8 @@ async def detect_vehicle_plate(
         image_bytes=image_bytes,
         manual_hint=mock_plate,
         save_sample=not skip_sample_log,
+        plate_reader_mode=hdr_mode,
+        plate_reader_url=hdr_url,
     )
 
     detected_plate = inference_result["plate"]
@@ -610,8 +615,88 @@ def _probe_plate_engine(url: str, timeout_sec: float = 2.5) -> dict:
         return {"configured": True, "reachable": False, "latency_ms": None, "status_code": None}
 
 
+_service_config_lock = threading.Lock()
+_RUNTIME_SERVICE_CONFIG = {
+    "plate_reader_mode": "auto",
+    "plate_reader_url": "",
+}
+_HF_DEFAULT_URL = "https://varun-77-vvas-plate-reader.hf.space/api/v1/plates"
+
+
+def _normalize_plate_endpoint(raw_url: str) -> str:
+    clean = (raw_url or "").strip().rstrip("/")
+    if not clean:
+        return ""
+    if not clean.startswith("http://") and not clean.startswith("https://"):
+        clean = f"http://{clean}"
+    if "/api/" not in clean:
+        clean = f"{clean}/api/v1/plates"
+    return clean
+
+
+def _resolve_plate_reader_endpoints(
+    override_mode: Optional[str] = None,
+    override_url: Optional[str] = None,
+) -> List[str]:
+    with _service_config_lock:
+        mode = (override_mode or _RUNTIME_SERVICE_CONFIG["plate_reader_mode"] or "auto").strip().lower()
+        custom_url = _normalize_plate_endpoint(override_url or _RUNTIME_SERVICE_CONFIG["plate_reader_url"] or "")
+
+    primary = os.getenv("PLATE_READER_URL", "http://127.0.0.1:7860/api/v1/plates").strip()
+    fallback = os.getenv("PLATE_READER_FALLBACK_URL", _HF_DEFAULT_URL).strip() or _HF_DEFAULT_URL
+
+    if mode == "hf":
+        return [fallback]
+    if mode in ("aws", "mac", "custom") and custom_url:
+        return [custom_url]
+    if mode == "aws" and primary:
+        return [primary]
+    if mode == "mac":
+        return [custom_url or "http://127.0.0.1:7860/api/v1/plates"]
+
+    endpoints = []
+    for ep in (primary, fallback):
+        if ep and ep not in endpoints:
+            endpoints.append(ep)
+    return endpoints
+
+
+@router.get("/service-config")
+def get_service_config():
+    with _service_config_lock:
+        mode = _RUNTIME_SERVICE_CONFIG["plate_reader_mode"]
+        url = _RUNTIME_SERVICE_CONFIG["plate_reader_url"]
+    return {
+        "plate_reader_mode": mode,
+        "plate_reader_url": url,
+        "effective_endpoints": _resolve_plate_reader_endpoints(),
+    }
+
+
+@router.post("/service-config")
+def update_service_config(payload: dict):
+    mode = str(payload.get("plate_reader_mode") or "auto").strip().lower()
+    if mode not in ("auto", "aws", "mac", "hf", "custom"):
+        raise HTTPException(status_code=400, detail="Unsupported plate_reader_mode")
+    raw_url = str(payload.get("plate_reader_url") or "").strip()
+    normalized = _normalize_plate_endpoint(raw_url) if raw_url else ""
+    if mode in ("mac", "custom") and not normalized:
+        raise HTTPException(status_code=400, detail="Valid IP or URL is required for the selected mode")
+
+    with _service_config_lock:
+        _RUNTIME_SERVICE_CONFIG["plate_reader_mode"] = mode
+        _RUNTIME_SERVICE_CONFIG["plate_reader_url"] = normalized
+
+    return {
+        "ok": True,
+        "plate_reader_mode": mode,
+        "plate_reader_url": normalized,
+        "effective_endpoints": _resolve_plate_reader_endpoints(),
+    }
+
+
 @router.get("/network-info")
-def get_network_info(wake: bool = False):
+def get_network_info(request: Request, wake: bool = False):
     """Returns phone cam URL and live parallel per-engine ANPR reachability."""
     lan_ip = get_lan_ip()
     frontend_url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
@@ -620,8 +705,14 @@ def get_network_info(wake: bool = False):
     phone_url = f"{frontend_url}/phone-camera" if frontend_url else f"http://{lan_ip}:5173/phone-camera"
     qr_data_uri = generate_qr_code_file(phone_url)
 
-    primary = os.getenv("PLATE_READER_URL", "").strip()
-    fallback = os.getenv("PLATE_READER_FALLBACK_URL", "").strip()
+    hdr_mode = (request.headers.get("X-Plate-Reader-Mode") or "").strip().lower() or None
+    hdr_url = (request.headers.get("X-Plate-Reader-Url") or "").strip() or None
+    with _service_config_lock:
+        active_mode = hdr_mode or _RUNTIME_SERVICE_CONFIG["plate_reader_mode"]
+        active_custom_url = _normalize_plate_endpoint(hdr_url or _RUNTIME_SERVICE_CONFIG["plate_reader_url"] or "")
+
+    primary = active_custom_url if active_mode in ("aws", "mac", "custom") and active_custom_url else os.getenv("PLATE_READER_URL", "").strip()
+    fallback = os.getenv("PLATE_READER_FALLBACK_URL", _HF_DEFAULT_URL).strip()
     timeout_sec = 6.0 if wake else 2.5
 
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -648,6 +739,8 @@ def get_network_info(wake: bool = False):
         "lan_ip": lan_ip,
         "phone_camera_url": phone_url,
         "qr_data_uri": qr_data_uri,
+        "selected_plate_reader_mode": active_mode,
+        "selected_plate_reader_url": active_custom_url or primary,
         "plate_reader_configured": bool(primary or fallback),
         "plate_reader_reachable": any_up,
         "ec2_configured": ec2_info["configured"],

@@ -1,0 +1,210 @@
+const RAILWAY_PRODUCTION_URL = "https://visitor-vehicle-access-system-production.up.railway.app";
+const HF_PLATE_READER_URL = "https://varun-77-vvas-plate-reader.hf.space/api/v1/plates";
+const EC2_DEFAULT_PLATE_READER_HOST = "anpr.fluffywoofminion.shop";
+
+const STORAGE_KEYS = {
+  backendMode: "vvas_backend_mode",
+  backendHost: "vvas_backend_host",
+  backendUrl: "vvas_backend_url",
+  plateMode: "vvas_plate_reader_mode",
+  plateHost: "vvas_plate_reader_host",
+  plateUrl: "vvas_plate_reader_url",
+};
+
+const IPV4_WITH_PORT_RE = /^(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{1,5}))?$/;
+const DOMAIN_OR_HOST_RE = /^[a-zA-Z0-9.-]+(?::(\d{1,5}))?$/;
+
+function isValidIpv4(ip) {
+  const parts = ip.split(".");
+  if (parts.length !== 4) return false;
+  return parts.every((p) => {
+    if (!/^\d+$/.test(p)) return false;
+    const n = Number(p);
+    return n >= 0 && n <= 255;
+  });
+}
+
+function isValidPort(portStr) {
+  if (!portStr) return true;
+  const n = Number(portStr);
+  return Number.isInteger(n) && n >= 1 && n <= 65535;
+}
+
+export function formatAndValidateServiceHost(kind, mode, rawInput) {
+  const trimmed = (rawInput || "").trim();
+
+  if (kind === "backend") {
+    if (mode === "auto") {
+      return { valid: true, formattedUrl: "", error: "" };
+    }
+    if (mode === "railway") {
+      return { valid: true, formattedUrl: RAILWAY_PRODUCTION_URL, error: "" };
+    }
+    if (!trimmed) {
+      return {
+        valid: false,
+        formattedUrl: "",
+        error: mode === "mac"
+          ? "Enter your Mac LAN IP (e.g. 192.168.1.15)"
+          : mode === "aws"
+          ? "Enter your AWS EC2 IP or domain (e.g. 54.66.207.118)"
+          : "Enter a full backend URL (e.g. https://api.example.com)",
+      };
+    }
+
+    if (mode === "custom") {
+      const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+      try {
+        const parsed = new URL(candidate);
+        if (!parsed.hostname) throw new Error("Missing host");
+        return { valid: true, formattedUrl: parsed.toString().replace(/\/+$/, ""), error: "" };
+      } catch {
+        return { valid: false, formattedUrl: "", error: "Enter a valid URL like https://api.example.com or http://192.168.1.15:8000" };
+      }
+    }
+
+    const stripped = trimmed.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+    const ipMatch = stripped.match(IPV4_WITH_PORT_RE);
+    if (ipMatch) {
+      if (!isValidIpv4(ipMatch[1]) || !isValidPort(ipMatch[2])) {
+        return { valid: false, formattedUrl: "", error: "Invalid IPv4 address or port (example: 192.168.1.15 or 192.168.1.15:8000)" };
+      }
+      const port = ipMatch[2] || "8000";
+      return { valid: true, formattedUrl: `http://${ipMatch[1]}:${port}`, error: "" };
+    }
+
+    if (stripped.startsWith("localhost")) {
+      const portMatch = stripped.match(/^localhost(?::(\d{1,5}))?$/i);
+      if (!portMatch || !isValidPort(portMatch[1])) {
+        return { valid: false, formattedUrl: "", error: "Invalid localhost port (example: localhost:8000)" };
+      }
+      return { valid: true, formattedUrl: `http://localhost:${portMatch[1] || "8000"}`, error: "" };
+    }
+
+    if (/^https?:\/\//i.test(trimmed) || DOMAIN_OR_HOST_RE.test(stripped)) {
+      const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${stripped}`;
+      try {
+        const parsed = new URL(candidate);
+        if (!parsed.hostname || !parsed.hostname.includes(".")) {
+          return { valid: false, formattedUrl: "", error: "Enter a valid IPv4 address (e.g. 192.168.1.15) or domain name" };
+        }
+        return { valid: true, formattedUrl: parsed.toString().replace(/\/+$/, ""), error: "" };
+      } catch {
+        return { valid: false, formattedUrl: "", error: "Invalid host or URL format" };
+      }
+    }
+
+    return { valid: false, formattedUrl: "", error: "Invalid format. Use IPv4 (e.g. 192.168.1.15) or domain." };
+  }
+
+  // Plate Reader (ANPR) formatting & validation
+  if (mode === "auto") {
+    return { valid: true, formattedUrl: "", error: "" };
+  }
+  if (mode === "hf") {
+    return { valid: true, formattedUrl: HF_PLATE_READER_URL, error: "" };
+  }
+
+  const effectiveRaw = trimmed || (mode === "aws" ? EC2_DEFAULT_PLATE_READER_HOST : "");
+  if (!effectiveRaw) {
+    return {
+      valid: false,
+      formattedUrl: "",
+      error: mode === "mac"
+        ? "Enter your Mac LAN IP (e.g. 192.168.1.15)"
+        : "Enter your Plate Reader URL or IP",
+    };
+  }
+
+  const appendPlatesPath = (baseUrl) => {
+    const clean = baseUrl.replace(/\/+$/, "");
+    return clean.includes("/api/") ? clean : `${clean}/api/v1/plates`;
+  };
+
+  if (mode === "custom") {
+    const candidate = /^https?:\/\//i.test(effectiveRaw) ? effectiveRaw : `http://${effectiveRaw}`;
+    try {
+      const parsed = new URL(candidate);
+      if (!parsed.hostname) throw new Error("Missing host");
+      return { valid: true, formattedUrl: appendPlatesPath(parsed.toString()), error: "" };
+    } catch {
+      return { valid: false, formattedUrl: "", error: "Enter a valid URL (e.g. http://192.168.1.15:7860/api/v1/plates)" };
+    }
+  }
+
+  const stripped = effectiveRaw.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+  const ipMatch = stripped.match(IPV4_WITH_PORT_RE);
+  if (ipMatch) {
+    if (!isValidIpv4(ipMatch[1]) || !isValidPort(ipMatch[2])) {
+      return {
+        valid: false,
+        formattedUrl: "",
+        error: mode === "mac"
+          ? "Invalid IPv4/port (example: 192.168.1.15 or 192.168.1.15:7860)"
+          : "Invalid IPv4/port (example: 54.66.207.118)",
+      };
+    }
+    const defaultPort = mode === "mac" ? ":7860" : (ipMatch[2] ? `:${ipMatch[2]}` : "");
+    const chosenPort = ipMatch[2] ? `:${ipMatch[2]}` : defaultPort;
+    return { valid: true, formattedUrl: `http://${ipMatch[1]}${chosenPort}/api/v1/plates`, error: "" };
+  }
+
+  if (stripped.startsWith("localhost")) {
+    const portMatch = stripped.match(/^localhost(?::(\d{1,5}))?$/i);
+    if (!portMatch || !isValidPort(portMatch[1])) {
+      return { valid: false, formattedUrl: "", error: "Invalid localhost port (example: localhost:7860)" };
+    }
+    return { valid: true, formattedUrl: `http://localhost:${portMatch[1] || "7860"}/api/v1/plates`, error: "" };
+  }
+
+  if (/^https?:\/\//i.test(effectiveRaw) || DOMAIN_OR_HOST_RE.test(stripped)) {
+    const candidate = /^https?:\/\//i.test(effectiveRaw) ? effectiveRaw : `https://${stripped}`;
+    try {
+      const parsed = new URL(candidate);
+      if (!parsed.hostname || !parsed.hostname.includes(".")) {
+        return { valid: false, formattedUrl: "", error: "Enter a valid IPv4 (e.g. 192.168.1.15) or domain" };
+      }
+      return { valid: true, formattedUrl: appendPlatesPath(parsed.toString()), error: "" };
+    } catch {
+      return { valid: false, formattedUrl: "", error: "Invalid host or URL format" };
+    }
+  }
+
+  return { valid: false, formattedUrl: "", error: "Invalid format. Use IPv4 (e.g. 192.168.1.15) or domain." };
+}
+
+export function getBackendServiceConfig() {
+  if (typeof window === "undefined") {
+    return { mode: "auto", host: "", url: "" };
+  }
+  return {
+    mode: localStorage.getItem(STORAGE_KEYS.backendMode) || "auto",
+    host: localStorage.getItem(STORAGE_KEYS.backendHost) || "",
+    url: localStorage.getItem(STORAGE_KEYS.backendUrl) || "",
+  };
+}
+
+export function saveBackendServiceConfig(mode, host, url) {
+  localStorage.setItem(STORAGE_KEYS.backendMode, mode || "auto");
+  localStorage.setItem(STORAGE_KEYS.backendHost, host || "");
+  localStorage.setItem(STORAGE_KEYS.backendUrl, url || "");
+  window.dispatchEvent(new CustomEvent("vvas:service-config-updated"));
+}
+
+export function getPlateReaderServiceConfig() {
+  if (typeof window === "undefined") {
+    return { mode: "auto", host: "", url: "" };
+  }
+  return {
+    mode: localStorage.getItem(STORAGE_KEYS.plateMode) || "auto",
+    host: localStorage.getItem(STORAGE_KEYS.plateHost) || "",
+    url: localStorage.getItem(STORAGE_KEYS.plateUrl) || "",
+  };
+}
+
+export function savePlateReaderServiceConfig(mode, host, url) {
+  localStorage.setItem(STORAGE_KEYS.plateMode, mode || "auto");
+  localStorage.setItem(STORAGE_KEYS.plateHost, host || "");
+  localStorage.setItem(STORAGE_KEYS.plateUrl, url || "");
+  window.dispatchEvent(new CustomEvent("vvas:service-config-updated"));
+}
