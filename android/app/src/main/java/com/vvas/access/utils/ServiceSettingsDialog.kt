@@ -32,7 +32,8 @@ object ServiceSettingsDialog {
     private data class ModeOption(val id: String, val label: String)
 
     private val backendModes = listOf(
-        ModeOption("auto", "Auto (Railway Cloud)"),
+        ModeOption("auto", "Auto (Vercel 24/7)"),
+        ModeOption("vercel", "Vercel Serverless (24/7)"),
         ModeOption("railway", "Railway Cloud"),
         ModeOption("aws", "AWS EC2"),
         ModeOption("mac", "Local Mac (LAN)"),
@@ -73,7 +74,8 @@ object ServiceSettingsDialog {
     private fun formatBackend(mode: String, raw: String): FormatResult {
         val trimmed = raw.trim()
         return when (mode) {
-            "auto", "railway" -> FormatResult(true, SessionManager.DEFAULT_CAMERA_SERVER_URL.trimEnd('/'))
+            "auto", "vercel" -> FormatResult(true, SessionManager.DEFAULT_CAMERA_SERVER_URL.trimEnd('/'))
+            "railway" -> FormatResult(true, SessionManager.RAILWAY_CAMERA_SERVER_URL.trimEnd('/'))
             "custom" -> {
                 if (trimmed.isEmpty()) return FormatResult(false, "", "Enter a full backend URL")
                 val cand = if (trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)) trimmed else "https://$trimmed"
@@ -307,6 +309,42 @@ object ServiceSettingsDialog {
         etPlateHost.addTextChangedListener(watcher)
         refreshPreviews()
 
+        // Sync shared settings from Supabase on open
+        scope.launch(Dispatchers.IO) {
+            try {
+                val rpcUrl = "${com.vvas.access.data.api.SupabaseConfig.SUPABASE_URL.trimEnd('/')}/rest/v1/rpc/vvas_get_service_settings"
+                val conn = (URL(rpcUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 4000
+                    readTimeout = 4000
+                    doOutput = true
+                    setRequestProperty("apikey", com.vvas.access.data.api.SupabaseConfig.SUPABASE_ANON_KEY)
+                    setRequestProperty("Authorization", "Bearer ${com.vvas.access.data.api.SupabaseConfig.SUPABASE_ANON_KEY}")
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                conn.outputStream.use { it.write("{}".toByteArray()) }
+                if (conn.responseCode in 200..299) {
+                    val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                    val bMode = json.optString("backend_mode", "auto").ifBlank { "auto" }
+                    val bUrl = json.optString("backend_url", "")
+                    val pMode = json.optString("plate_reader_mode", "auto").ifBlank { "auto" }
+                    val pUrl = json.optString("plate_reader_url", "")
+                    root.post {
+                        val bIdx = backendModes.indexOfFirst { it.id == bMode }
+                        if (bIdx >= 0) spBackend.setSelection(bIdx)
+                        if (bUrl.isNotBlank()) etBackendHost.setText(bUrl)
+                        val pIdx = plateModes.indexOfFirst { it.id == pMode }
+                        if (pIdx >= 0) spPlate.setSelection(pIdx)
+                        if (pUrl.isNotBlank()) etPlateHost.setText(pUrl)
+                        refreshPreviews()
+                    }
+                }
+                conn.disconnect()
+            } catch (_: Exception) {
+                // Keep local session defaults
+            }
+        }
+
         val scroll = ScrollView(context).apply { addView(root) }
         val dialog = MaterialAlertDialogBuilder(
             context,
@@ -334,6 +372,29 @@ object ServiceSettingsDialog {
                 session.plateReaderMode = "auto"
                 session.plateReaderHost = ""
                 session.plateReaderUrl = ""
+                scope.launch(Dispatchers.IO) {
+                    try {
+                        val rpcUrl = "${com.vvas.access.data.api.SupabaseConfig.SUPABASE_URL.trimEnd('/')}/rest/v1/rpc/vvas_set_service_settings"
+                        val conn = (URL(rpcUrl).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "POST"
+                            connectTimeout = 4000
+                            readTimeout = 4000
+                            doOutput = true
+                            setRequestProperty("apikey", com.vvas.access.data.api.SupabaseConfig.SUPABASE_ANON_KEY)
+                            setRequestProperty("Authorization", "Bearer ${com.vvas.access.data.api.SupabaseConfig.SUPABASE_ANON_KEY}")
+                            setRequestProperty("Content-Type", "application/json")
+                        }
+                        val body = JSONObject().apply {
+                            put("p_backend_mode", "auto")
+                            put("p_backend_url", "")
+                            put("p_plate_reader_mode", "auto")
+                            put("p_plate_reader_url", "")
+                        }.toString()
+                        conn.outputStream.use { it.write(body.toByteArray()) }
+                        conn.responseCode
+                        conn.disconnect()
+                    } catch (_: Exception) {}
+                }
                 Toast.makeText(context, "Reset services to Auto", Toast.LENGTH_SHORT).show()
                 onSaved?.invoke()
                 dialog.dismiss()
@@ -365,6 +426,29 @@ object ServiceSettingsDialog {
 
                 scope.launch(Dispatchers.IO) {
                     try {
+                        val rpcUrl = "${com.vvas.access.data.api.SupabaseConfig.SUPABASE_URL.trimEnd('/')}/rest/v1/rpc/vvas_set_service_settings"
+                        val sConn = (URL(rpcUrl).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "POST"
+                            connectTimeout = 4000
+                            readTimeout = 4000
+                            doOutput = true
+                            setRequestProperty("apikey", com.vvas.access.data.api.SupabaseConfig.SUPABASE_ANON_KEY)
+                            setRequestProperty("Authorization", "Bearer ${com.vvas.access.data.api.SupabaseConfig.SUPABASE_ANON_KEY}")
+                            setRequestProperty("Content-Type", "application/json")
+                        }
+                        val sBody = JSONObject().apply {
+                            put("p_backend_mode", bMode)
+                            put("p_backend_url", bRes.url)
+                            put("p_plate_reader_mode", pMode)
+                            put("p_plate_reader_url", pRes.url)
+                            session.currentUser?.id?.let { put("p_user_id", it) }
+                        }.toString()
+                        sConn.outputStream.use { it.write(sBody.toByteArray()) }
+                        sConn.responseCode
+                        sConn.disconnect()
+                    } catch (_: Exception) {}
+
+                    try {
                         val endpoint = "${bRes.url.trimEnd('/')}/api/anpr/service-config"
                         val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                             requestMethod = "POST"
@@ -374,6 +458,8 @@ object ServiceSettingsDialog {
                             setRequestProperty("Content-Type", "application/json")
                         }
                         val body = JSONObject().apply {
+                            put("backend_mode", bMode)
+                            put("backend_url", bRes.url)
                             put("plate_reader_mode", pMode)
                             put("plate_reader_url", pRes.url)
                         }.toString()

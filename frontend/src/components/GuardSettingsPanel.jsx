@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import API, { resolveApiBaseUrl } from "../api";
 import {
   formatAndValidateServiceHost,
@@ -6,6 +6,8 @@ import {
   saveBackendServiceConfig,
   getPlateReaderServiceConfig,
   savePlateReaderServiceConfig,
+  fetchSharedServiceSettings,
+  saveSharedServiceSettings,
 } from "../utils/serviceConfig";
 import {
   SettingsIcon,
@@ -17,7 +19,8 @@ import {
 } from "./Icons";
 
 const BACKEND_MODES = [
-  { id: "auto", label: "Auto (LAN / Railway)" },
+  { id: "auto", label: "Auto (LAN / Vercel)" },
+  { id: "vercel", label: "Vercel Serverless (24/7)" },
   { id: "railway", label: "Railway Cloud" },
   { id: "aws", label: "AWS EC2" },
   { id: "mac", label: "Local Mac (LAN)" },
@@ -44,6 +47,26 @@ export default function GuardSettingsPanel({ setToast }) {
   const [plateHost, setPlateHost] = useState(initialPlate.host);
   const [plateCheck, setPlateCheck] = useState({ testing: false, ok: null, text: "" });
 
+  useEffect(() => {
+    let mounted = true;
+    fetchSharedServiceSettings().then((shared) => {
+      if (!mounted || !shared) return;
+      const bMode = shared.backend_mode || "auto";
+      const bUrl = shared.backend_url || "";
+      const pMode = shared.plate_reader_mode || "auto";
+      const pUrl = shared.plate_reader_url || "";
+      setBackendMode(bMode);
+      setBackendHost(bUrl);
+      saveBackendServiceConfig(bMode, bUrl, bUrl);
+      setPlateMode(pMode);
+      setPlateHost(pUrl);
+      savePlateReaderServiceConfig(pMode, pUrl, pUrl);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   const backendPreview = formatAndValidateServiceHost("backend", backendMode, backendHost);
   const platePreview = formatAndValidateServiceHost("plate", plateMode, plateHost);
 
@@ -63,6 +86,14 @@ export default function GuardSettingsPanel({ setToast }) {
       backendMode === "auto" ? resolveApiBaseUrl() : backendPreview.formattedUrl;
 
     saveBackendServiceConfig(backendMode, backendHost.trim(), backendPreview.formattedUrl);
+    const user = JSON.parse(localStorage.getItem("user") || "null");
+    await saveSharedServiceSettings({
+      backend_mode: backendMode,
+      backend_url: backendPreview.formattedUrl,
+      plate_reader_mode: plateMode,
+      plate_reader_url: platePreview.formattedUrl,
+      user_id: user?.id || null,
+    });
 
     if (testFirst) {
       setBackendCheck({ testing: true, ok: null, text: `Checking ${targetUrl}...` });
@@ -98,6 +129,14 @@ export default function GuardSettingsPanel({ setToast }) {
     }
 
     savePlateReaderServiceConfig(plateMode, plateHost.trim(), platePreview.formattedUrl);
+    const user = JSON.parse(localStorage.getItem("user") || "null");
+    await saveSharedServiceSettings({
+      backend_mode: backendMode,
+      backend_url: backendPreview.formattedUrl,
+      plate_reader_mode: plateMode,
+      plate_reader_url: platePreview.formattedUrl,
+      user_id: user?.id || null,
+    });
 
     // Push runtime config to active backend if online
     try {
@@ -264,10 +303,16 @@ export default function GuardSettingsPanel({ setToast }) {
           <button
             type="button"
             className="btn btn-sm btn-outline"
-            onClick={() => {
+            onClick={async () => {
               setBackendMode("auto");
               setBackendHost("");
               saveBackendServiceConfig("auto", "", "");
+              await saveSharedServiceSettings({
+                backend_mode: "auto",
+                backend_url: "",
+                plate_reader_mode: plateMode,
+                plate_reader_url: platePreview.formattedUrl,
+              });
               setBackendCheck({ testing: false, ok: true, text: "Reset to Auto" });
             }}
           >
@@ -385,6 +430,12 @@ export default function GuardSettingsPanel({ setToast }) {
               setPlateMode("auto");
               setPlateHost("");
               savePlateReaderServiceConfig("auto", "", "");
+              await saveSharedServiceSettings({
+                backend_mode: backendMode,
+                backend_url: backendPreview.formattedUrl,
+                plate_reader_mode: "auto",
+                plate_reader_url: "",
+              });
               try {
                 await API.post("/api/anpr/service-config", {
                   plate_reader_mode: "auto",

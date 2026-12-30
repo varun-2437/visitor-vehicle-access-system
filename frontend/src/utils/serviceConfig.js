@@ -1,3 +1,7 @@
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../supabaseConfig";
+
+const VERCEL_SERVERLESS_URL =
+  typeof window !== "undefined" ? window.location.origin : "https://visitor-vehicle-access-system.vercel.app";
 const RAILWAY_PRODUCTION_URL = "https://visitor-vehicle-access-system-production.up.railway.app";
 const HF_PLATE_READER_URL = "https://varun-77-vvas-plate-reader.hf.space/api/v1/plates";
 const EC2_DEFAULT_PLATE_READER_HOST = "anpr.fluffywoofminion.shop";
@@ -36,6 +40,9 @@ export function formatAndValidateServiceHost(kind, mode, rawInput) {
   if (kind === "backend") {
     if (mode === "auto") {
       return { valid: true, formattedUrl: "", error: "" };
+    }
+    if (mode === "vercel") {
+      return { valid: true, formattedUrl: VERCEL_SERVERLESS_URL, error: "" };
     }
     if (mode === "railway") {
       return { valid: true, formattedUrl: RAILWAY_PRODUCTION_URL, error: "" };
@@ -207,4 +214,52 @@ export function savePlateReaderServiceConfig(mode, host, url) {
   localStorage.setItem(STORAGE_KEYS.plateHost, host || "");
   localStorage.setItem(STORAGE_KEYS.plateUrl, url || "");
   window.dispatchEvent(new CustomEvent("vvas:service-config-updated"));
+}
+
+export async function fetchSharedServiceSettings() {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/vvas_get_service_settings`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function saveSharedServiceSettings({
+  backend_mode = "auto",
+  backend_url = "",
+  plate_reader_mode = "auto",
+  plate_reader_url = "",
+  user_id = null,
+}) {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/vvas_set_service_settings`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        p_backend_mode: backend_mode || "auto",
+        p_backend_url: backend_url || "",
+        p_plate_reader_mode: plate_reader_mode || "auto",
+        p_plate_reader_url: plate_reader_url || "",
+        p_user_id: user_id,
+      }),
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
 }

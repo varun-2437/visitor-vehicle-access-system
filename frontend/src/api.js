@@ -17,7 +17,11 @@ export function resolveApiBaseUrl() {
     hostname === "localhost" ||
     hostname === "127.0.0.1" ||
     /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(hostname);
-  return isLocal ? `http://${hostname}:8000` : RAILWAY_PRODUCTION_URL;
+  if (isLocal) return `http://${hostname}:8000`;
+  if (typeof window !== "undefined" && window.location.origin) {
+    return window.location.origin.replace(/\/+$/, "");
+  }
+  return RAILWAY_PRODUCTION_URL;
 }
 
 export function resolveAssetUrl(assetPath) {

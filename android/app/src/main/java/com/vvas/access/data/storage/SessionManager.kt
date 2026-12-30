@@ -22,7 +22,8 @@ class SessionManager(context: Context) {
         private const val KEY_AUTH_TOKEN = "key_auth_token"
         private const val KEY_USER_DATA = "key_user_data"
         const val DEFAULT_SERVER_URL = "https://dvwrtqhwzzwdgfanimnd.supabase.co/"
-        const val DEFAULT_CAMERA_SERVER_URL = "https://visitor-vehicle-access-system-production.up.railway.app/"
+        const val DEFAULT_CAMERA_SERVER_URL = "https://visitor-vehicle-access-system.vercel.app/"
+        const val RAILWAY_CAMERA_SERVER_URL = "https://visitor-vehicle-access-system-production.up.railway.app/"
     }
 
     var backendMode: String
@@ -51,6 +52,7 @@ class SessionManager(context: Context) {
             val trimmed = url.trim()
             val isAutoMode = backendMode == "auto"
             val isStaleLocal = isAutoMode && (trimmed.isEmpty() ||
+                trimmed.contains("up.railway.app") ||
                 Regex("^(https?://)?(10\\.|192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.|127\\.|localhost).*").matches(trimmed))
             if (isStaleLocal) {
                 url = DEFAULT_CAMERA_SERVER_URL

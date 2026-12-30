@@ -619,8 +619,27 @@ _service_config_lock = threading.Lock()
 _RUNTIME_SERVICE_CONFIG = {
     "plate_reader_mode": "auto",
     "plate_reader_url": "",
+    "last_synced": 0.0,
 }
 _HF_DEFAULT_URL = "https://varun-77-vvas-plate-reader.hf.space/api/v1/plates"
+
+
+def _sync_service_config_from_supabase(force: bool = False):
+    now = time.time()
+    with _service_config_lock:
+        if not force and (now - _RUNTIME_SERVICE_CONFIG["last_synced"] < 5.0):
+            return
+    try:
+        resp = _supabase_rpc("vvas_get_service_settings", {})
+        if resp.status_code == 200:
+            data = resp.json() or {}
+            with _service_config_lock:
+                _RUNTIME_SERVICE_CONFIG["plate_reader_mode"] = str(data.get("plate_reader_mode") or "auto").strip().lower()
+                _RUNTIME_SERVICE_CONFIG["plate_reader_url"] = _normalize_plate_endpoint(str(data.get("plate_reader_url") or ""))
+                _RUNTIME_SERVICE_CONFIG["last_synced"] = time.time()
+    except Exception:
+        with _service_config_lock:
+            _RUNTIME_SERVICE_CONFIG["last_synced"] = time.time()
 
 
 def _normalize_plate_endpoint(raw_url: str) -> str:
@@ -638,6 +657,7 @@ def _resolve_plate_reader_endpoints(
     override_mode: Optional[str] = None,
     override_url: Optional[str] = None,
 ) -> List[str]:
+    _sync_service_config_from_supabase()
     with _service_config_lock:
         mode = (override_mode or _RUNTIME_SERVICE_CONFIG["plate_reader_mode"] or "auto").strip().lower()
         custom_url = _normalize_plate_endpoint(override_url or _RUNTIME_SERVICE_CONFIG["plate_reader_url"] or "")
@@ -686,6 +706,20 @@ def update_service_config(payload: dict):
     with _service_config_lock:
         _RUNTIME_SERVICE_CONFIG["plate_reader_mode"] = mode
         _RUNTIME_SERVICE_CONFIG["plate_reader_url"] = normalized
+        _RUNTIME_SERVICE_CONFIG["last_synced"] = time.time()
+
+    try:
+        _supabase_rpc(
+            "vvas_set_service_settings",
+            {
+                "p_backend_mode": str(payload.get("backend_mode") or "auto"),
+                "p_backend_url": str(payload.get("backend_url") or ""),
+                "p_plate_reader_mode": mode,
+                "p_plate_reader_url": normalized,
+            },
+        )
+    except Exception:
+        pass
 
     return {
         "ok": True,
@@ -705,6 +739,7 @@ def get_network_info(request: Request, wake: bool = False):
     phone_url = f"{frontend_url}/phone-camera" if frontend_url else f"http://{lan_ip}:5173/phone-camera"
     qr_data_uri = generate_qr_code_file(phone_url)
 
+    _sync_service_config_from_supabase()
     hdr_mode = (request.headers.get("X-Plate-Reader-Mode") or "").strip().lower() or None
     hdr_url = (request.headers.get("X-Plate-Reader-Url") or "").strip() or None
     with _service_config_lock:
