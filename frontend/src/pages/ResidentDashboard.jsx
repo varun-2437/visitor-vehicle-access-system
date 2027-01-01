@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useDeferredValue, lazy, Suspense } from "react";
 import API, { resolveAssetUrl } from "../api";
 import Navbar from "../components/Navbar";
 import Toast from "../components/Toast";
@@ -6,8 +6,11 @@ import CampusSketchBG from "../components/CampusSketchBG";
 import { formatDateTime, formatPassId, getPresetDateRange } from "../utils/datetime";
 import { exportToCSV } from "../utils/exportCsv";
 import { formatAnprErrorMessage } from "../utils/serviceConfig";
-import PrintablePassModal from "../components/PrintablePassModal";
-import PermanentVehicleCard from "../components/PermanentVehicleCard";
+import { downscaleImageFile } from "../utils/imageResize";
+import { getStoredUser } from "../utils/authStorage";
+
+const PrintablePassModal = lazy(() => import("../components/PrintablePassModal"));
+const PermanentVehicleCard = lazy(() => import("../components/PermanentVehicleCard"));
 import {
   SearchIcon,
   SortIcon,
@@ -28,7 +31,7 @@ import {
 } from "../components/Icons";
 
 export default function ResidentDashboard({ portalRole, initialTab = "passes" }) {
-  const user = JSON.parse(localStorage.getItem("user") || "null");
+  const user = getStoredUser();
   const effectiveRole = portalRole || (user?.role === "faculty" ? "faculty" : user?.role === "student" ? "student" : "parent");
   const isFaculty = effectiveRole === "faculty";
   const isStudent = effectiveRole === "student";
@@ -55,14 +58,16 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
   const [qrImage, setQrImage] = useState(null);
   const [loading, setLoading] = useState(false);
   const [scanningPlate, setScanningPlate] = useState(false);
+  const [visiblePassesCount, setVisiblePassesCount] = useState(15);
 
   const handleScanPlatePhoto = async (e) => {
-    const file = e.target.files?.[0];
+    const rawFile = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
+    if (!rawFile) return;
     setScanningPlate(true);
     setError("");
     try {
+      const file = await downscaleImageFile(rawFile, 1280);
       const fd = new FormData();
       fd.append("file", file);
       const res = await API.post("/api/anpr/detect-plate", fd, {
@@ -219,25 +224,32 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
     });
   };
 
-  const filteredPasses = sortData(filterByDateRange(passes.filter((p) => {
-    if (statusFilter === "in_campus" && (p.status !== "in_campus" && p.status !== "used")) return false;
-    if (statusFilter === "not_inside" && (p.status !== "not_inside" && p.status !== "approved" && p.status !== "pending")) return false;
-    if (statusFilter === "exited" && p.status !== "exited") return false;
-    if (statusFilter === "expired" && p.status !== "expired") return false;
-
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase().trim();
-    const passIdStr = formatPassId(p.id).toLowerCase();
-    const rawIdStr = String(p.id || "");
-    return (
-      passIdStr.includes(q) ||
-      rawIdStr.includes(q) ||
-      (p.visitor_name && p.visitor_name.toLowerCase().includes(q)) ||
-      (p.vehicle_number && p.vehicle_number.toLowerCase().includes(q)) ||
-      (p.purpose && p.purpose.toLowerCase().includes(q)) ||
-      (p.status && p.status.toLowerCase().includes(q))
-    );
-  }), "created_at"));
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+  const filteredPasses = useMemo(() => {
+    const q = deferredSearchQuery.toLowerCase().trim();
+    const matched = passes.filter((p) => {
+      if (statusFilter === "in_campus" && (p.status !== "in_campus" && p.status !== "used")) return false;
+      if (statusFilter === "not_inside" && (p.status !== "not_inside" && p.status !== "approved" && p.status !== "pending")) return false;
+      if (statusFilter === "exited" && p.status !== "exited") return false;
+      if (statusFilter === "expired" && p.status !== "expired") return false;
+      if (!q) return true;
+      const passIdStr = formatPassId(p.id).toLowerCase();
+      const rawIdStr = String(p.id || "");
+      return (
+        passIdStr.includes(q) ||
+        rawIdStr.includes(q) ||
+        (p.visitor_name && p.visitor_name.toLowerCase().includes(q)) ||
+        (p.vehicle_number && p.vehicle_number.toLowerCase().includes(q)) ||
+        (p.purpose && p.purpose.toLowerCase().includes(q)) ||
+        (p.status && p.status.toLowerCase().includes(q))
+      );
+    });
+    return sortData(filterByDateRange(matched, "created_at"));
+  }, [passes, statusFilter, deferredSearchQuery, fromDate, toDate, sortOrder]);
+  const displayedPasses = useMemo(
+    () => filteredPasses.slice(0, visiblePassesCount),
+    [filteredPasses, visiblePassesCount]
+  );
 
   const handleExportCSV = () => {
     exportToCSV("my_visitor_passes.csv", filteredPasses, [
@@ -279,7 +291,9 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
         </div>
 
         {activeTab === "permanent" ? (
-          <PermanentVehicleCard ownerRole={isFaculty ? "faculty" : "parent"} user={user} />
+          <Suspense fallback={<p className="empty-state">Loading permanent vehicle form...</p>}>
+            <PermanentVehicleCard ownerRole={isFaculty ? "faculty" : "parent"} user={user} />
+          </Suspense>
         ) : (
           <>
 
@@ -524,7 +538,7 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredPasses.map((p) => (
+                  {displayedPasses.map((p) => (
                     <tr key={p.id} style={{ cursor: "pointer" }} onClick={() => setPrintPass(p)}>
                       <td><span className="pass-id-tag">{formatPassId(p.id)}</span></td>
                       <td><strong>{p.visitor_name}</strong></td>
@@ -558,6 +572,16 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
                   ))}
                 </tbody>
               </table>
+              {filteredPasses.length > visiblePassesCount && (
+                <div style={{ display: "flex", justifyContent: "center", gap: "12px", padding: "16px" }}>
+                  <button className="btn btn-outline btn-sm" onClick={() => setVisiblePassesCount((v) => v + 15)}>
+                    Show 15 More ({filteredPasses.length - visiblePassesCount} remaining)
+                  </button>
+                  <button className="btn btn-outline btn-sm" onClick={() => setVisiblePassesCount(filteredPasses.length)}>
+                    Show All {filteredPasses.length}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -639,11 +663,13 @@ export default function ResidentDashboard({ portalRole, initialTab = "passes" })
 
       {/* Printable Pass Modal (Formatted for Printing & PDF Export) */}
       {printPass && (
-        <PrintablePassModal
-          pass={printPass}
-          onClose={() => setPrintPass(null)}
-          hostInfo={JSON.parse(localStorage.getItem("user") || "null")}
-        />
+        <Suspense fallback={null}>
+          <PrintablePassModal
+            pass={printPass}
+            onClose={() => setPrintPass(null)}
+            hostInfo={user}
+          />
+        </Suspense>
       )}
     </>
   );

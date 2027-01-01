@@ -120,6 +120,12 @@ class BackendStatusMonitor(
         handler.removeCallbacks(pollRunnable)
     }
 
+    fun shutdown() {
+        stop()
+        probePool.shutdownNow()
+        coordinator.shutdownNow()
+    }
+
     fun checkNow(wake: Boolean = false) {
         val ctx = statusView.context
         if (!isInternetAvailable(ctx)) {

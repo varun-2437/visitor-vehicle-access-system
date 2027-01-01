@@ -1,6 +1,8 @@
 """Local upload UI for reading Indian vehicle number plates."""
 import io
+import os
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from uuid import UUID
 
@@ -18,6 +20,7 @@ Image.MAX_IMAGE_PIXELS = 24_000_000
 app.config["MAX_CONTENT_LENGTH"] = MAX_IMAGE_SIZE + 64 * 1024
 app.config["PLATE_DATABASE"] = Path(app.instance_path) / "plates.sqlite3"
 reader = PlateReader()
+_save_pool = ThreadPoolExecutor(max_workers=1)
 
 
 @app.after_request
@@ -65,7 +68,9 @@ def history_crop(record_id):
     if record is None:
         abort(404)
     response = send_file(io.BytesIO(record["crop"]), mimetype="image/jpeg")
-    response.cache_control.no_store = True
+    response.cache_control.private = True
+    response.cache_control.max_age = 86400
+    response.cache_control.immutable = True
     return response
 
 
@@ -130,7 +135,9 @@ def read_response(*, numbers_only):
         with open_upload_image(upload.stream, formats=("JPEG", "PNG", "WEBP")) as original:
             if original.width * original.height > Image.MAX_IMAGE_PIXELS:
                 return jsonify(error="Choose a photo with 24 megapixels or fewer."), 413
-            image = ImageOps.exif_transpose(original).convert("RGB")
+            exif_orient = original.getexif().get(274, 1) if hasattr(original, "getexif") else 1
+            oriented = ImageOps.exif_transpose(original) if exif_orient and exif_orient != 1 else original
+            image = oriented if oriented.mode == "RGB" else oriented.convert("RGB")
     except Image.DecompressionBombError:
         return jsonify(error="Choose a photo with 24 megapixels or fewer."), 413
     except (UnidentifiedImageError, OSError, ValueError):
@@ -138,7 +145,10 @@ def read_response(*, numbers_only):
 
     try:
         plates = reader.predict(image, camera=mode == "camera")
-        if mode == "photo" or numbers_only:
+        if numbers_only and plates:
+            db_path = app.config["PLATE_DATABASE"]
+            _save_pool.submit(save_reads, db_path, plates, mode)
+        elif mode == "photo":
             save_reads(app.config["PLATE_DATABASE"], plates, mode)
         if numbers_only:
             confidence = {}
@@ -158,5 +168,9 @@ def read_response(*, numbers_only):
 
 
 if __name__ == "__main__":
-    import os
+    if os.getenv("PLATE_READER_WARMUP", "1") != "0":
+        try:
+            reader.warmup()
+        except Exception as _warmup_err:
+            app.logger.warning("Model warmup skipped: %s", _warmup_err)
     app.run(host=os.getenv("PLATE_READER_HOST", "127.0.0.1"), port=int(os.getenv("PORT", "7860")))

@@ -50,6 +50,7 @@ export default function PhoneCameraStream() {
   const fileInputGalleryRef = useRef(null);
   const progressTimerRef = useRef(null);
   const progressFadeRef = useRef(null);
+  const objectUrlRef = useRef(null);
 
   const stopPhoneProgress = () => {
     if (progressTimerRef.current) {
@@ -115,6 +116,10 @@ export default function PhoneCameraStream() {
     return () => {
       stopPhoneProgress();
       stopLiveStream();
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+        objectUrlRef.current = null;
+      }
       reportStreamStatus("disconnected");
     };
   }, []);
@@ -152,7 +157,11 @@ export default function PhoneCameraStream() {
     // Reset input value so same photo can be re-selected if desired
     e.target.value = "";
 
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+    }
     const localUrl = URL.createObjectURL(file);
+    objectUrlRef.current = localUrl;
     setCapturedPhotoUrl(localUrl);
     setTransmitting(true);
     setModelResult(null);
@@ -224,8 +233,8 @@ export default function PhoneCameraStream() {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: facingMode },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
         },
         audio: false,
       });
@@ -273,23 +282,32 @@ export default function PhoneCameraStream() {
     });
 
     try {
+      const vw = videoRef.current.videoWidth || 1280;
+      const vh = videoRef.current.videoHeight || 720;
+      const scale = Math.min(1, 1280 / Math.max(vw, vh));
       const canvas = document.createElement("canvas");
-      canvas.width = videoRef.current.videoWidth || 1280;
-      canvas.height = videoRef.current.videoHeight || 720;
+      canvas.width = Math.max(1, Math.round(vw * scale));
+      canvas.height = Math.max(1, Math.round(vh * scale));
       const ctx = canvas.getContext("2d");
       ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+      if (!blob) throw new Error("Could not encode camera frame");
 
-      setCapturedPhotoUrl(dataUrl);
+      if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+      const previewUrl = URL.createObjectURL(blob);
+      objectUrlRef.current = previewUrl;
+      setCapturedPhotoUrl(previewUrl);
 
       const formData = new FormData();
-      formData.append("image_base64", dataUrl);
+      formData.append("file", new File([blob], "live_frame.jpg", { type: "image/jpeg" }));
       formData.append(
         "device_info",
         navigator.userAgent.includes("iPhone") ? "iPhone Live Camera" : "Android Live Camera"
       );
 
-      const res = await postRemoteFrameWithProgress(formData);
+      const res = await postRemoteFrameWithProgress(formData, {
+        "Content-Type": "multipart/form-data",
+      });
       const data = res.data;
 
       navigator.vibrate?.([80, 50, 80]);

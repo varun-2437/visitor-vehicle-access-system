@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Boolean, Enum as SAEnum
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Boolean, Index, Enum as SAEnum
 from sqlalchemy.orm import relationship
 from database import Base
 import enum
@@ -42,11 +42,11 @@ class User(Base):
     hashed_password = Column(String(255), nullable=False)
     full_name = Column(String(100), nullable=False)
     role = Column(SAEnum(UserRole), nullable=False, default=UserRole.resident)
-    flat_number = Column(String(20), nullable=True)  # Only for residents
+    flat_number = Column(String(20), nullable=True, index=True)  # Only for residents
     is_approved = Column(Boolean, nullable=False, default=True)  # Legacy compatibility
-    approval_status = Column(String(20), nullable=False, default="approved")  # 'pending', 'approved', 'rejected'
+    approval_status = Column(String(20), nullable=False, default="approved", index=True)  # 'pending', 'approved', 'rejected'
     rejection_reason = Column(String(255), nullable=True)  # Optional rejection reason from admin
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
 
     # Relationships
     visitor_passes = relationship("VisitorPass", back_populates="resident", foreign_keys="VisitorPass.resident_id")
@@ -58,13 +58,13 @@ class VisitorPass(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     visitor_name = Column(String(100), nullable=False)
-    vehicle_number = Column(String(20), nullable=True)
+    vehicle_number = Column(String(20), nullable=True, index=True)
     purpose = Column(String(200), nullable=True)
-    resident_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    resident_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     qr_token = Column(String(36), unique=True, nullable=False, default=lambda: str(uuid.uuid4()))
-    status = Column(SAEnum(PassStatus), default=PassStatus.approved)
+    status = Column(SAEnum(PassStatus), default=PassStatus.approved, index=True)
     created_at = Column(DateTime, default=datetime.utcnow)
-    expires_at = Column(DateTime, nullable=False)
+    expires_at = Column(DateTime, nullable=False, index=True)
     qr_image_path = Column(String(255), nullable=True)
 
     # Relationships
@@ -77,11 +77,15 @@ class AccessLog(Base):
     __tablename__ = "access_logs"
 
     id = Column(Integer, primary_key=True, index=True)
-    visitor_pass_id = Column(Integer, ForeignKey("visitor_passes.id"), nullable=True)
+    __table_args__ = (
+        Index("ix_access_logs_pass_action_ts", "visitor_pass_id", "action", "timestamp"),
+    )
+
+    visitor_pass_id = Column(Integer, ForeignKey("visitor_passes.id"), nullable=True, index=True)
     scanned_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     action = Column(SAEnum(LogAction), nullable=False)
     access_method = Column(String, default="qr")
-    timestamp = Column(DateTime, default=datetime.utcnow)
+    timestamp = Column(DateTime, default=datetime.utcnow, index=True)
 
     # Relationships
     visitor_pass = relationship("VisitorPass", back_populates="access_logs")

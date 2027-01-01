@@ -1,7 +1,7 @@
 import axios from "axios";
-import QRCode from "qrcode";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./supabaseConfig";
 import { getBackendServiceConfig, getPlateReaderServiceConfig } from "./utils/serviceConfig";
+import { getStoredToken, getStoredUser } from "./utils/authStorage";
 
 const FALLBACK_VERCEL_URL = "https://visitor-vehicle-access-system.vercel.app";
 
@@ -42,17 +42,11 @@ const rawSupabase = axios.create({
   },
 });
 
-const getStoredUser = () => {
-  try {
-    return JSON.parse(localStorage.getItem("user") || "null");
-  } catch {
-    return null;
-  }
-};
+const TOKEN_USER_ID_RE = /(?:supabase-user-|supabase-direct-)(\d+)/;
 
 const getTokenUserId = () => {
-  const token = localStorage.getItem("token") || "";
-  const m = token.match(/(?:supabase-user-|supabase-direct-)(\d+)/);
+  const token = getStoredToken() || "";
+  const m = token.match(TOKEN_USER_ID_RE);
   if (m) return parseInt(m[1], 10);
   return getStoredUser()?.id || null;
 };
@@ -80,11 +74,15 @@ async function callRpc(name, payload = {}) {
 async function makeQrDataUrl(token) {
   if (!token) return null;
   try {
+    const { default: QRCode } = await import("qrcode");
     return await QRCode.toDataURL(token, { width: 320, margin: 2 });
   } catch {
     return null;
   }
 }
+
+let statsCache = { key: "", ts: 0, promise: null, data: null };
+const STATS_TTL_MS = 5000;
 
 async function routeToSupabase(config) {
   const url = config.url || "";
@@ -217,7 +215,17 @@ async function routeToSupabase(config) {
       ? new Date(params.to_date).getTime()
       : new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
 
-    const [passesRes, logsRes, permRes, rfidRes] = await Promise.all([
+    const cacheKey = `${startMs}-${endMs}`;
+    const nowTs = Date.now();
+    if (statsCache.key === cacheKey && statsCache.data && nowTs - statsCache.ts < STATS_TTL_MS) {
+      return { status: 200, data: statsCache.data };
+    }
+    if (statsCache.key === cacheKey && statsCache.promise) {
+      const data = await statsCache.promise;
+      return { status: 200, data };
+    }
+
+    const fetchPromise = Promise.all([
       callRpc("vvas_api_get_passes", {
         p_user_id: 1,
         p_role: "admin",
@@ -232,46 +240,63 @@ async function routeToSupabase(config) {
       }),
       callRpc("vvas_list_permanent_vehicles", { p_role: null }).catch(() => ({ data: [] })),
       callRpc("vvas_list_rfid_tags").catch(() => ({ data: [] })),
-    ]);
+    ]).then(([passesRes, logsRes, permRes, rfidRes]) => {
+      const passes = Array.isArray(passesRes.data) ? passesRes.data : [];
+      const logs = Array.isArray(logsRes.data) ? logsRes.data : [];
+      const permVehicles = Array.isArray(permRes.data) ? permRes.data : [];
+      const rfidTags = Array.isArray(rfidRes.data) ? rfidRes.data : [];
 
-    const passes = Array.isArray(passesRes.data) ? passesRes.data : [];
-    const logs = Array.isArray(logsRes.data) ? logsRes.data : [];
-    const permVehicles = Array.isArray(permRes.data) ? permRes.data : [];
-    const rfidTags = Array.isArray(rfidRes.data) ? rfidRes.data : [];
+      const linkedRfids = new Set();
+      let permInside = 0;
+      for (let i = 0; i < permVehicles.length; i++) {
+        const pv = permVehicles[i];
+        const uid = (pv.rfid_tag_uid || "").trim().toUpperCase();
+        if (uid) linkedRfids.add(uid);
+        if (pv.last_status === "inside") permInside++;
+      }
 
-    const linkedRfids = new Set(
-      permVehicles
-        .map((pv) => (pv.rfid_tag_uid || "").trim().toUpperCase())
-        .filter(Boolean)
-    );
+      let passInside = 0;
+      let not_inside_passes = 0;
+      let total_passes = 0;
+      for (let i = 0; i < passes.length; i++) {
+        const p = passes[i];
+        const st = p.status;
+        if (st === "in_campus" || st === "used") passInside++;
+        else if (st === "not_inside" || st === "approved") not_inside_passes++;
+        const t = new Date(p.created_at || p.valid_from || 0).getTime();
+        if (t >= startMs && t <= endMs) total_passes++;
+      }
 
-    const passInside = passes.filter((p) => p.status === "in_campus" || p.status === "used").length;
-    const permInside = permVehicles.filter((pv) => pv.last_status === "inside").length;
-    const standaloneRfidInside = rfidTags.filter(
-      (t) => t.last_status === "inside" && !linkedRfids.has((t.tag_uid || "").trim().toUpperCase())
-    ).length;
+      let standaloneRfidInside = 0;
+      for (let i = 0; i < rfidTags.length; i++) {
+        const tag = rfidTags[i];
+        if (tag.last_status === "inside" && !linkedRfids.has((tag.tag_uid || "").trim().toUpperCase())) {
+          standaloneRfidInside++;
+        }
+      }
 
-    const vehicles_inside = passInside + permInside + standaloneRfidInside;
-    const not_inside_passes = passes.filter(
-      (p) => p.status === "not_inside" || p.status === "approved"
-    ).length;
-    const total_passes = passes.filter((p) => {
-      const t = new Date(p.created_at || p.valid_from || 0).getTime();
-      return t >= startMs && t <= endMs;
-    }).length;
-    const total_visited = logs.filter((l) => {
-      const t = new Date(l.timestamp || 0).getTime();
-      return t >= startMs && t <= endMs;
-    }).length;
+      let total_visited = 0;
+      for (let i = 0; i < logs.length; i++) {
+        const t = new Date(logs[i].timestamp || 0).getTime();
+        if (t >= startMs && t <= endMs) total_visited++;
+      }
 
-    return {
-      data: {
-        vehicles_inside,
+      const data = {
+        vehicles_inside: passInside + permInside + standaloneRfidInside,
         not_inside_passes,
         total_visited,
         total_passes,
-      },
-    };
+      };
+      statsCache = { key: cacheKey, ts: Date.now(), promise: null, data };
+      return data;
+    }).catch((err) => {
+      statsCache = { key: "", ts: 0, promise: null, data: null };
+      throw err;
+    });
+
+    statsCache = { key: cacheKey, ts: nowTs, promise: fetchPromise, data: null };
+    const data = await fetchPromise;
+    return { status: 200, data };
   }
 
   // ── Logs ──
@@ -524,7 +549,7 @@ const API = axios.create({
     }
     // Carry over Supabase-mode user identity to local FastAPI (/api/anpr/*)
     const user = getStoredUser();
-    const token = localStorage.getItem("token") || localStorage.getItem("vvas_token") || "vvas-supabase-session";
+    const token = getStoredToken() || localStorage.getItem("vvas_token") || "vvas-supabase-session";
     config.headers["Authorization"] = `Bearer ${token}`;
     if (user?.id) {
       config.headers["X-VVAS-User-Id"] = String(user.id);

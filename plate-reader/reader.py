@@ -72,8 +72,9 @@ def join_rows(top, bottom):
 
 
 def alternate_views(crop):
-    crop = crop.copy()
-    crop.thumbnail((850, 400), Image.Resampling.LANCZOS)
+    if crop.width > 850 or crop.height > 400:
+        crop = crop.copy()
+        crop.thumbnail((850, 400), Image.Resampling.BILINEAR)
     gray = ImageOps.autocontrast(crop.convert("L"), cutoff=1)
     if crop.width / crop.height >= 2.7:
         return (
@@ -99,6 +100,8 @@ class PlateReader:
     def __init__(self):
         self.lock = Lock()
         self.detector = None
+        self.device = "cpu"
+        self.special_ids = None
 
     def load_models(self):
         ocr_path = MODEL_DIR / "trocr_plate"
@@ -109,20 +112,37 @@ class PlateReader:
         from transformers import TrOCRProcessor, VisionEncoderDecoderModel
         from ultralytics import YOLO
 
-        torch.set_num_threads(min(4, torch.get_num_threads()))
+        if torch.cuda.is_available():
+            self.device = "cuda"
+        elif getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+            self.device = "mps"
+        else:
+            self.device = "cpu"
+            cpu_count = os.cpu_count() or 2
+            torch.set_num_threads(max(1, min(cpu_count, int(os.getenv("PLATE_READER_THREADS", str(cpu_count))))))
+
         self.processor = TrOCRProcessor.from_pretrained(ocr_path, local_files_only=True, backend="torchvision")
-        self.ocr_model = VisionEncoderDecoderModel.from_pretrained(ocr_path, local_files_only=True).eval()
+        self.ocr_model = VisionEncoderDecoderModel.from_pretrained(ocr_path, local_files_only=True).eval().to(self.device)
+        self.special_ids = torch.tensor(self.processor.tokenizer.all_special_ids, device=self.device)
         self.detector = YOLO(DETECTOR_PATH, task="detect")
+
+    def warmup(self):
+        """Preload models and run one tiny dummy detection so the first real request is fast."""
+        with self.lock:
+            if self.detector is None:
+                self.load_models()
+            dummy = Image.new("RGB", (320, 240), (128, 128, 128))
+            self.detect(dummy, 320, 0.9)
 
     def read_text(self, crops):
         import torch
 
         readings = []
-        special_ids = torch.tensor(self.processor.tokenizer.all_special_ids)
+        special_ids = self.special_ids if self.special_ids is not None else torch.tensor(self.processor.tokenizer.all_special_ids, device=self.device)
         # Generation scores contain the whole vocabulary for each beam and step.
         with torch.inference_mode():
             for start in range(0, len(crops), 5):
-                pixels = self.processor(images=crops[start:start + 5], return_tensors="pt").pixel_values
+                pixels = self.processor(images=crops[start:start + 5], return_tensors="pt").pixel_values.to(self.device)
                 generated = self.ocr_model.generate(
                     pixels, max_new_tokens=18, num_beams=3, return_dict_in_generate=True, output_scores=True
                 )
@@ -141,7 +161,7 @@ class PlateReader:
 
     def detect(self, image, size, threshold):
         result = self.detector.predict(
-            image, imgsz=size, conf=threshold, iou=0.45, device="cpu", verbose=False
+            image, imgsz=size, conf=threshold, iou=0.45, device=self.device, verbose=False
         )[0]
         detections = []
         for bounds, score in zip(result.boxes.xyxy.tolist(), result.boxes.conf.tolist()):
@@ -159,15 +179,17 @@ class PlateReader:
             detailed_photo = max(image.size) > 1600
             if detailed_photo:
                 image = image.copy()
-                image.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
+                image.thumbnail((1600, 1600), Image.Resampling.BILINEAR)
 
             # Sample live frames with one detector pass so the preview can keep scanning.
             detected = self.detect(image, 960, 0.25) if camera else self.detect(image, 640, 0.30)
-            second_pass = not camera and (detailed_photo or not detected)
+            strong_hit = any(d.score >= 0.55 for d in detected)
+            second_pass = not camera and (not detected or (detailed_photo and not strong_hit))
             if second_pass:
-                monochrome = ImageOps.autocontrast(image.convert("L")).convert("RGB")
                 detected.extend(self.detect(image, 960, 0.20))
-                detected.extend(self.detect(monochrome, 960, 0.20))
+                if not any(d.score >= 0.55 for d in detected):
+                    monochrome = ImageOps.autocontrast(image.convert("L")).convert("RGB")
+                    detected.extend(self.detect(monochrome, 960, 0.20))
 
             regions = []
             for detection in sorted(detected, key=lambda item: item.score, reverse=True):
@@ -183,7 +205,8 @@ class PlateReader:
                 crop, reading = self.read_primary(image, region[0], crop, reading)
                 needs_review = not reading.number
                 close_plate = camera and crop.width >= image.width * 0.35
-                if second_pass or needs_review or close_plate:
+                high_conf_valid = bool(reading.number) and reading.confidence >= 0.90
+                if not high_conf_valid and (second_pass or needs_review or close_plate):
                     crop, reading, needs_review = self.compare_reads(image, region, crop, reading)
                 if reading.number:
                     result = self.format_result(crop, region[0].score, reading, needs_review)
@@ -244,8 +267,11 @@ class PlateReader:
 
     def format_result(self, crop, score, reading, needs_review):
         with io.BytesIO() as thumbnail:
-            display_crop = crop.copy()
-            display_crop.thumbnail((1400, 600), Image.Resampling.LANCZOS)
+            if crop.width > 1400 or crop.height > 600:
+                display_crop = crop.copy()
+                display_crop.thumbnail((1400, 600), Image.Resampling.BILINEAR)
+            else:
+                display_crop = crop
             display_crop.save(thumbnail, format="JPEG", quality=92)
             encoded = base64.b64encode(thumbnail.getvalue()).decode("ascii")
 

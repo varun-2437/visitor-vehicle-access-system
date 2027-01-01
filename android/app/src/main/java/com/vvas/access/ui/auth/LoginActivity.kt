@@ -64,6 +64,12 @@ class LoginActivity : AppCompatActivity() {
         backendStatusMonitor?.stop()
     }
 
+    override fun onDestroy() {
+        backendStatusMonitor?.shutdown()
+        backendStatusMonitor = null
+        super.onDestroy()
+    }
+
     private fun applyWindowInsets() {
         val initialHeroTop = binding.heroHeader.paddingTop
         val initialRootBottom = binding.loginRoot.paddingBottom

@@ -7,7 +7,7 @@ Campus visitor and permanent vehicle access control system combining **ANPR (YOL
 ## Live Deployments & App
 
 - **Web Dashboard (Vercel):** https://visitor-vehicle-access-system.vercel.app
-- **Android App (`v1.43.0`):** https://github.com/varun-2437/visitor-vehicle-access-system/raw/main/android/releases/vvas-app-v1.43.0.apk
+- **Android App (`v1.44.0`):** https://github.com/varun-2437/visitor-vehicle-access-system/raw/main/android/releases/vvas-app-v1.44.0.apk
 - **EC2 Backend / ANPR *(when EC2 is running)*:** `https://api.fluffywoofminion.shop` / `https://anpr.fluffywoofminion.shop`
 - **ANPR Backup (Hugging Face Space):** https://varun-77-vvas-plate-reader.hf.space
 

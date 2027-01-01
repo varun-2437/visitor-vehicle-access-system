@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from typing import List, Optional
 from database import get_db
-from models import User, AccessLog, UserRole
+from models import User, AccessLog, VisitorPass, UserRole
 from schemas import UserResponse, AccessLogResponse, UserRejectRequest
 from auth import require_role
 
@@ -80,9 +80,23 @@ def reject_user(
 
 @router.get("/logs", response_model=List[AccessLogResponse])
 def list_access_logs(
+    limit: int = 100,
+    offset: int = 0,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("admin")),
 ):
-    """View all access logs. Admin only."""
-    logs = db.query(AccessLog).order_by(AccessLog.timestamp.desc()).limit(100).all()
+    """View access logs with eager-loaded relations and pagination. Admin only."""
+    safe_limit = max(1, min(limit, 500))
+    safe_offset = max(0, offset)
+    logs = (
+        db.query(AccessLog)
+        .options(
+            joinedload(AccessLog.visitor_pass).joinedload(VisitorPass.resident),
+            joinedload(AccessLog.guard),
+        )
+        .order_by(AccessLog.timestamp.desc())
+        .offset(safe_offset)
+        .limit(safe_limit)
+        .all()
+    )
     return logs

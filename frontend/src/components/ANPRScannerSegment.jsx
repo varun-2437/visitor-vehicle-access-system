@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo, useDeferredValue } from "react";
 import API, { resolveApiBaseUrl } from "../api";
 import { formatDateTime, formatPassId } from "../utils/datetime";
 import { exportToCSV } from "../utils/exportCsv";
@@ -91,6 +91,15 @@ export default function ANPRScannerSegment({
   const pollTimerRef = useRef(null);
   const ipFetchTimerRef = useRef(null);
   const progressTimerRef = useRef(null);
+  const lastRemoteFrameIdRef = useRef(0);
+  const autoDetectStreamRef = useRef(true);
+  const remoteStreamStateRef = useRef(null);
+  const cachedPreviewRef = useRef({ frameId: 0, dataUrl: null });
+  const inputModeRef = useRef("upload");
+  useEffect(() => { lastRemoteFrameIdRef.current = lastRemoteFrameId; }, [lastRemoteFrameId]);
+  useEffect(() => { autoDetectStreamRef.current = autoDetectStream; }, [autoDetectStream]);
+  useEffect(() => { remoteStreamStateRef.current = remoteFrameStatus?.stream_state || null; }, [remoteFrameStatus?.stream_state]);
+  useEffect(() => { inputModeRef.current = inputMode; }, [inputMode]);
 
   // Initialize
   useEffect(() => {
@@ -108,14 +117,25 @@ export default function ANPRScannerSegment({
     };
   }, []);
 
-  // Poll for live mobile feed & connection state continuously when active
+  // Poll for live mobile feed only when phone_qr mode is active and tab is visible
   useEffect(() => {
-    const intervalMs = inputMode === "phone_qr" ? 650 : 3000;
-    pollTimerRef.current = setInterval(checkRemoteFrame, intervalMs);
+    if (inputMode !== "phone_qr") {
+      return undefined;
+    }
+    const tick = () => {
+      if (!document.hidden) checkRemoteFrame();
+    };
+    tick();
+    pollTimerRef.current = setInterval(tick, 900);
+    const onVis = () => {
+      if (!document.hidden) tick();
+    };
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+      document.removeEventListener("visibilitychange", onVis);
     };
-  }, [inputMode, lastRemoteFrameId, autoDetectStream, remoteFrameStatus?.stream_state]);
+  }, [inputMode]);
 
   // Handle auto-fetch for IP stream
   useEffect(() => {
@@ -176,25 +196,35 @@ export default function ANPRScannerSegment({
   // Check if phone app or browser has pushed a new frame or updated status
   const checkRemoteFrame = async () => {
     try {
-      const isStreaming = remoteFrameStatus?.stream_state === "streaming";
+      const isStreaming = remoteStreamStateRef.current === "streaming";
       const res = await API.get("/api/anpr/remote-frame", {
-        params: { include_preview: !isStreaming },
+        params: {
+          include_preview: !isStreaming,
+          since_frame_id: cachedPreviewRef.current.frameId || 0,
+        },
       });
-      setRemoteFrameStatus(res.data);
+      const data = res.data || {};
+      if (data.preview_base64) {
+        cachedPreviewRef.current = { frameId: data.frame_id || 0, dataUrl: data.preview_base64 };
+      } else if (!isStreaming && data.frame_id && data.frame_id === cachedPreviewRef.current.frameId && cachedPreviewRef.current.dataUrl) {
+        data.preview_base64 = cachedPreviewRef.current.dataUrl;
+      }
+      setRemoteFrameStatus(data);
 
       if (
-        inputMode === "phone_qr" &&
-        autoDetectStream &&
-        res.data.has_frame &&
-        !res.data.consumed &&
-        res.data.detection?.detected_plate &&
-        res.data.frame_id !== lastRemoteFrameId
+        inputModeRef.current === "phone_qr" &&
+        autoDetectStreamRef.current &&
+        data.has_frame &&
+        !data.consumed &&
+        data.detection?.detected_plate &&
+        data.frame_id !== lastRemoteFrameIdRef.current
       ) {
-        setLastRemoteFrameId(res.data.frame_id);
-        const isLiveStream = res.data.stream_mode === "live_stream";
+        lastRemoteFrameIdRef.current = data.frame_id;
+        setLastRemoteFrameId(data.frame_id);
+        const isLiveStream = data.stream_mode === "live_stream";
         await processIncomingRemoteFrame(isLiveStream);
       }
-    } catch (e) {
+    } catch {
       // ignore transient polling errors
     }
   };
@@ -294,14 +324,21 @@ export default function ANPRScannerSegment({
 
   const handleCaptureLocalFrame = async () => {
     if (!videoRef.current) return;
+    const vw = videoRef.current.videoWidth || 1280;
+    const vh = videoRef.current.videoHeight || 720;
+    const scale = Math.min(1, 1280 / Math.max(vw, vh));
     const canvas = document.createElement("canvas");
-    canvas.width = videoRef.current.videoWidth || 1280;
-    canvas.height = videoRef.current.videoHeight || 720;
+    canvas.width = Math.max(1, Math.round(vw * scale));
+    canvas.height = Math.max(1, Math.round(vh * scale));
     const ctx = canvas.getContext("2d");
     ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
-
-    await sendToANPRModel({ image_base64: dataUrl }, "Local / Continuity Camera");
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+    if (!blob) {
+      setError("Failed to capture frame from local camera.");
+      return;
+    }
+    const file = new File([blob], "webcam_frame.jpg", { type: "image/jpeg" });
+    await sendToANPRModel({ file }, "Local / Continuity Camera");
   };
 
   // Fetch from phone IP stream
@@ -542,20 +579,22 @@ export default function ANPRScannerSegment({
     }
   };
 
-  // Filtered Activity Records
-  const filteredRecords = activityRecords.filter((rec) => {
-    if (recordsActionFilter !== "all" && rec.action !== recordsActionFilter) return false;
-    if (!recordsSearchQuery.trim()) return true;
-    const q = recordsSearchQuery.toLowerCase().trim();
-    return (
-      (rec.vehicle_number && rec.vehicle_number.toLowerCase().includes(q)) ||
-      (rec.visitor_name && rec.visitor_name.toLowerCase().includes(q)) ||
-      (rec.purpose && rec.purpose.toLowerCase().includes(q)) ||
-      (rec.resident_name && rec.resident_name.toLowerCase().includes(q)) ||
-      (rec.flat_number && rec.flat_number.toLowerCase().includes(q)) ||
-      (rec.pass_id && String(rec.pass_id).includes(q))
-    );
-  });
+  const deferredRecordsQuery = useDeferredValue(recordsSearchQuery);
+  const filteredRecords = useMemo(() => {
+    const q = deferredRecordsQuery.toLowerCase().trim();
+    return activityRecords.filter((rec) => {
+      if (recordsActionFilter !== "all" && rec.action !== recordsActionFilter) return false;
+      if (!q) return true;
+      return (
+        (rec.vehicle_number && rec.vehicle_number.toLowerCase().includes(q)) ||
+        (rec.visitor_name && rec.visitor_name.toLowerCase().includes(q)) ||
+        (rec.purpose && rec.purpose.toLowerCase().includes(q)) ||
+        (rec.resident_name && rec.resident_name.toLowerCase().includes(q)) ||
+        (rec.flat_number && rec.flat_number.toLowerCase().includes(q)) ||
+        (rec.pass_id && String(rec.pass_id).includes(q))
+      );
+    });
+  }, [activityRecords, recordsActionFilter, deferredRecordsQuery]);
 
   const handleExportRecords = () => {
     exportToCSV("anpr_activity_records.csv", filteredRecords, [

@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import QRCode from "qrcode";
 import { formatDateTime, formatPassId } from "../utils/datetime";
 import {
   PrinterIcon,
@@ -20,7 +19,8 @@ export default function PrintablePassModal({ pass, onClose, hostInfo, onMarkExit
   useEffect(() => {
     let cancelled = false;
     if (pass?.qr_token && !pass?.qr_image_path?.startsWith("data:")) {
-      QRCode.toDataURL(pass.qr_token, { width: 320, margin: 2 })
+      import("qrcode")
+        .then(({ default: QRCode }) => QRCode.toDataURL(pass.qr_token, { width: 320, margin: 2 }))
         .then((url) => {
           if (!cancelled) setGeneratedQr(url);
         })

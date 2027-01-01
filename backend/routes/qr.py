@@ -1,9 +1,10 @@
 import os
 import qrcode
+import uuid
 from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from typing import List
 from database import get_db
 from models import User, VisitorPass, AccessLog, PassStatus, LogAction, HardwareAPIKey
@@ -56,20 +57,18 @@ def generate_visitor_pass(
     """Generate a QR-coded visitor pass. Residents and admins only."""
     expires_at = datetime.utcnow() + timedelta(hours=data.hours_valid)
 
+    qr_token = str(uuid.uuid4())
     visitor_pass = VisitorPass(
         visitor_name=data.visitor_name,
         vehicle_number=data.vehicle_number,
         purpose=data.purpose,
         resident_id=current_user.id,
+        qr_token=qr_token,
+        qr_image_path=generate_qr_code_file(qr_token),
         status=PassStatus.not_inside,
         expires_at=expires_at,
     )
     db.add(visitor_pass)
-    db.commit()
-    db.refresh(visitor_pass)
-
-    # Generate QR code image
-    visitor_pass.qr_image_path = generate_qr_code_file(visitor_pass.qr_token)
     db.commit()
     db.refresh(visitor_pass)
 
@@ -241,6 +240,7 @@ def get_my_passes(
     """List all visitor passes created by the current resident."""
     passes = (
         db.query(VisitorPass)
+        .options(joinedload(VisitorPass.resident))
         .filter(VisitorPass.resident_id == current_user.id)
         .order_by(VisitorPass.created_at.desc())
         .all()
@@ -290,25 +290,21 @@ def manual_vehicle_entry(
                 visitor_pass=existing_pass,
             )
 
-    # Create instant visitor pass
+    # Create instant visitor pass + QR + access log in a single transaction
+    qr_token = str(uuid.uuid4())
     visitor_pass = VisitorPass(
         visitor_name=data.visitor_name,
         vehicle_number=data.vehicle_number,
         purpose=data.purpose or "Manual Gate Register",
         resident_id=resident_id,
+        qr_token=qr_token,
+        qr_image_path=generate_qr_code_file(qr_token),
         status=PassStatus.in_campus if data.action == "entry" else PassStatus.exited,
         expires_at=datetime.utcnow() + timedelta(hours=24),
     )
     db.add(visitor_pass)
-    db.commit()
-    db.refresh(visitor_pass)
+    db.flush()
 
-    # Always generate QR code image for manual gate entry
-    visitor_pass.qr_image_path = generate_qr_code_file(visitor_pass.qr_token)
-    db.commit()
-    db.refresh(visitor_pass)
-
-    # Create access log
     log = AccessLog(
         visitor_pass_id=visitor_pass.id,
         scanned_by=current_user.id,
@@ -337,11 +333,13 @@ def get_today_passes(
     from_date: Optional[str] = None,
     to_date: Optional[str] = None,
     all_time: bool = False,
+    limit: Optional[int] = None,
+    offset: int = 0,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("guard", "admin")),
 ):
     """List visitor passes. Defaults to last 24 hours unless date range or all_time=true is provided."""
-    query = db.query(VisitorPass)
+    query = db.query(VisitorPass).options(joinedload(VisitorPass.resident))
     if from_date:
         query = query.filter(VisitorPass.created_at >= parse_iso(from_date))
     if to_date:
@@ -351,7 +349,10 @@ def get_today_passes(
         since = datetime.utcnow() - timedelta(hours=24)
         query = query.filter(VisitorPass.created_at >= since)
 
-    return query.order_by(VisitorPass.created_at.desc()).all()
+    query = query.order_by(VisitorPass.created_at.desc())
+    if limit is not None:
+        query = query.offset(max(0, offset)).limit(max(1, min(limit, 1000)))
+    return query.all()
 
 
 from schemas import AccessLogResponse
@@ -361,11 +362,16 @@ def get_today_logs(
     from_date: Optional[str] = None,
     to_date: Optional[str] = None,
     all_time: bool = False,
+    limit: Optional[int] = None,
+    offset: int = 0,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("guard", "admin")),
 ):
     """List vehicle entry and exit access logs. Defaults to last 24 hours unless date range or all_time=true is provided."""
-    query = db.query(AccessLog)
+    query = db.query(AccessLog).options(
+        joinedload(AccessLog.visitor_pass).joinedload(VisitorPass.resident),
+        joinedload(AccessLog.guard),
+    )
     if from_date:
         query = query.filter(AccessLog.timestamp >= parse_iso(from_date))
     if to_date:
@@ -375,7 +381,10 @@ def get_today_logs(
         since = datetime.utcnow() - timedelta(hours=24)
         query = query.filter(AccessLog.timestamp >= since)
 
-    return query.order_by(AccessLog.timestamp.desc()).all()
+    query = query.order_by(AccessLog.timestamp.desc())
+    if limit is not None:
+        query = query.offset(max(0, offset)).limit(max(1, min(limit, 1000)))
+    return query.all()
 
 
 @router.get("/stats")

@@ -28,11 +28,15 @@ export default async function handler(req, res) {
     } catch {
       state = {};
     }
-    const includePreview = String(req.query?.include_preview ?? "true").toLowerCase() !== "false";
+    const frameId = Number(state.frame_id || 0);
+    const sinceFrameId = Number(req.query?.since_frame_id || 0);
+    const includePreview =
+      String(req.query?.include_preview ?? "true").toLowerCase() !== "false" &&
+      !(sinceFrameId > 0 && sinceFrameId === frameId);
     return res.status(200).json({
       has_frame: Boolean(state.has_frame),
       consumed: state.consumed ?? true,
-      frame_id: Number(state.frame_id || 0),
+      frame_id: frameId,
       stream_state: state.stream_state || "disconnected",
       stream_mode: state.stream_mode || "snapshot",
       device_info: state.device_info || "GateCam",
@@ -45,17 +49,29 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ detail: "Method not allowed" });
 
   const startTime = Date.now();
-  const { fields, imageBuffer } = await parseIncomingPayload(req);
+  let parsedPayload;
+  try {
+    parsedPayload = await parseIncomingPayload(req);
+  } catch (err) {
+    if (err?.statusCode === 413) {
+      return res.status(413).json({ detail: err.message });
+    }
+    return res.status(400).json({ detail: "Failed to parse request payload." });
+  }
+  const { fields, imageBuffer } = parsedPayload;
   const deviceInfo = String(fields.device_info || "Mobile Camera");
   const streamMode = String(fields.stream_mode || "snapshot");
   const runAnpr = String(fields.run_anpr ?? "true").toLowerCase() !== "false";
 
-  let prev = {};
-  try {
-    prev = (await callSupabaseRpc("vvas_get_gatecam_state", {})) || {};
-  } catch {
-    prev = {};
-  }
+  const hdrMode = String(req.headers["x-plate-reader-mode"] || "").trim().toLowerCase();
+  const hdrUrl = String(req.headers["x-plate-reader-url"] || "").trim();
+  const hasExplicitOverride = Boolean(hdrMode && (hdrMode === "hf" || hdrUrl));
+
+  const [prevState, shared] = await Promise.all([
+    callSupabaseRpc("vvas_get_gatecam_state", {}).catch(() => ({})),
+    runAnpr && !hasExplicitOverride ? getSharedServiceSettings() : Promise.resolve({}),
+  ]);
+  const prev = prevState || {};
   const nextFrameId = Number(prev.frame_id || 0) + 1;
 
   // Lightweight live stream heartbeat (Vercel doesn't relay raw MJPEG video, only Snap ANPR)
@@ -88,9 +104,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ detail: "No image uploaded" });
   }
 
-  const shared = await getSharedServiceSettings();
-  const hdrMode = String(req.headers["x-plate-reader-mode"] || "").trim().toLowerCase();
-  const hdrUrl = String(req.headers["x-plate-reader-url"] || "").trim();
+
   const mode = hdrMode || shared.plate_reader_mode || "auto";
   const customUrl = hdrUrl || shared.plate_reader_url || "";
   const endpoints = resolvePlateReaderEndpoints(mode, customUrl);
@@ -118,23 +132,17 @@ export default async function handler(req, res) {
 
   let matchingPass = null;
   if (detectedPlate) {
-    try {
-      matchingPass = await callSupabaseRpc("vvas_match_plate_pass", { p_plate: detectedPlate });
-    } catch {
-      matchingPass = null;
-    }
-    if (imageBuffer.length <= 450000) {
-      try {
-        await callSupabaseRpc("vvas_save_anpr_sample", {
-          p_plate_number: detectedPlate,
-          p_confidence: Math.round(confidence * 100),
-          p_image_data: `data:image/jpeg;base64,${imageBuffer.toString("base64")}`,
-          p_source: engineUsed,
-        });
-      } catch {
-        // Non-fatal
-      }
-    }
+    const matchPromise = callSupabaseRpc("vvas_match_plate_pass", { p_plate: detectedPlate }).catch(() => null);
+    const savePromise =
+      imageBuffer.length <= 450000
+        ? callSupabaseRpc("vvas_save_anpr_sample", {
+            p_plate_number: detectedPlate,
+            p_confidence: Math.round(confidence * 100),
+            p_image_data: `data:image/jpeg;base64,${imageBuffer.toString("base64")}`,
+            p_source: engineUsed,
+          }).catch(() => null)
+        : Promise.resolve(null);
+    [matchingPass] = await Promise.all([matchPromise, savePromise]);
   }
 
   const passFound = Boolean(matchingPass && matchingPass.id);

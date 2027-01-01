@@ -97,7 +97,7 @@ def login(request: Request, user_data: UserLogin, db: Session = Depends(get_db))
     login_rate_limiter.check_rate_limit(request)
 
     clean_username = user_data.username.strip().lower()
-    user = db.query(User).filter(func.lower(User.username) == clean_username).first()
+    user = db.query(User).filter(User.username == clean_username).first() or db.query(User).filter(func.lower(User.username) == clean_username).first()
     if not user or not verify_password(user_data.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

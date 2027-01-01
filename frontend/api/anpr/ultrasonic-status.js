@@ -3,6 +3,7 @@ export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-VVAS-User-Id");
   if (req.method === "OPTIONS") return res.status(200).end();
+  res.setHeader("Cache-Control", "public, s-maxage=60");
 
   return res.status(200).json({
     bridge_connected: false,

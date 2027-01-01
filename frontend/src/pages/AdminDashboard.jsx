@@ -1,11 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useDeferredValue, lazy, Suspense } from "react";
 import API from "../api";
 import Navbar from "../components/Navbar";
 import Toast from "../components/Toast";
 import CampusSketchBG from "../components/CampusSketchBG";
 import CampusVehicleStats from "../components/CampusVehicleStats";
-import RfidRegistryPanel from "../components/RfidRegistryPanel";
-import PermanentVehiclesPanel from "../components/PermanentVehiclesPanel";
+const RfidRegistryPanel = lazy(() => import("../components/RfidRegistryPanel"));
+const PermanentVehiclesPanel = lazy(() => import("../components/PermanentVehiclesPanel"));
 import { formatDateTime, getDateKey, formatDateGroupHeader, formatPassId, getPresetDateRange } from "../utils/datetime";
 import { exportToCSV } from "../utils/exportCsv";
 import {
@@ -110,12 +110,25 @@ export default function AdminDashboard() {
     setToast({ message: "Exported access logs to CSV", type: "success" });
   };
 
+  const [apiKeysLoaded, setApiKeysLoaded] = useState(false);
+  const [samplesLoaded, setSamplesLoaded] = useState(false);
+
   useEffect(() => {
     fetchUsers();
     fetchLogs();
-    fetchApiKeys();
-    fetchAnprSamples();
   }, []);
+
+  useEffect(() => {
+    if (activeTab === "apikeys" && !apiKeysLoaded) {
+      setApiKeysLoaded(true);
+      fetchApiKeys();
+    }
+    if (activeTab === "anpr_images" && !samplesLoaded) {
+      setSamplesLoaded(true);
+      setLoadingSamples(true);
+      fetchAnprSamples().finally(() => setLoadingSamples(false));
+    }
+  }, [activeTab, apiKeysLoaded, samplesLoaded]);
 
   const fetchAnprSamples = async () => {
     try {
@@ -330,45 +343,68 @@ export default function AdminDashboard() {
     });
   };
 
-  const pendingUsers = sortData(filterByDateRange(filterByRole(filterBySearch(
-    users.filter((u) => u.approval_status === "pending" || (!u.is_approved && u.approval_status !== "rejected"))
-  )), "created_at"));
-  
-  const approvedUsers = sortData(filterByDateRange(filterByRole(filterBySearch(
-    users.filter((u) => u.approval_status === "approved" || (u.is_approved && u.approval_status !== "rejected"))
-  )), "created_at"));
-  
-  const rejectedUsers = sortData(filterByDateRange(filterByRole(filterBySearch(
-    users.filter((u) => u.approval_status === "rejected")
-  )), "created_at"));
+  const deferredSearchQuery = useDeferredValue(searchQuery);
 
-  const filteredLogs = sortData(logs.filter((log) => {
-    if (actionFilter !== "all" && log.action !== actionFilter) return false;
-    if (methodFilter !== "all" && (log.access_method || "qr") !== methodFilter) return false;
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase().trim();
-    const passIdStr = log.visitor_pass?.id ? formatPassId(log.visitor_pass.id).toLowerCase() : "";
-    const rawPassIdStr = log.visitor_pass?.id ? String(log.visitor_pass.id) : "";
-    return (
-      passIdStr.includes(q) ||
-      rawPassIdStr.includes(q) ||
-      (log.action && log.action.toLowerCase().includes(q)) ||
-      (log.visitor_pass?.vehicle_number && log.visitor_pass.vehicle_number.toLowerCase().includes(q)) ||
-      (log.visitor_pass?.visitor_name && log.visitor_pass.visitor_name.toLowerCase().includes(q)) ||
-      (log.guard?.full_name && log.guard.full_name.toLowerCase().includes(q))
-    );
-  }));
+  const { pendingUsers, approvedUsers, rejectedUsers } = useMemo(() => {
+    const q = deferredSearchQuery.toLowerCase().trim();
+    const matchSearch = (u) => {
+      if (!q) return true;
+      return (
+        (u.username && u.username.toLowerCase().includes(q)) ||
+        (u.full_name && u.full_name.toLowerCase().includes(q)) ||
+        (u.email && u.email.toLowerCase().includes(q)) ||
+        (u.role && u.role.toLowerCase().includes(q)) ||
+        (u.flat_number && u.flat_number.toLowerCase().includes(q))
+      );
+    };
+    const pending = [];
+    const approved = [];
+    const rejected = [];
+    for (let i = 0; i < users.length; i++) {
+      const u = users[i];
+      if (u.approval_status === "pending" || (!u.is_approved && u.approval_status !== "rejected")) {
+        if (matchSearch(u)) pending.push(u);
+      } else if (u.approval_status === "approved" || (u.is_approved && u.approval_status !== "rejected")) {
+        if (matchSearch(u)) approved.push(u);
+      } else if (u.approval_status === "rejected") {
+        if (matchSearch(u)) rejected.push(u);
+      }
+    }
+    return {
+      pendingUsers: sortData(filterByDateRange(filterByRole(pending), "created_at")),
+      approvedUsers: sortData(filterByDateRange(filterByRole(approved), "created_at")),
+      rejectedUsers: sortData(filterByDateRange(filterByRole(rejected), "created_at")),
+    };
+  }, [users, deferredSearchQuery, roleFilter, fromDate, toDate, sortOrder]);
 
-  const dateFilteredLogs = filterByDateRange(filteredLogs, "timestamp");
+  const dateFilteredLogs = useMemo(() => {
+    const q = deferredSearchQuery.toLowerCase().trim();
+    const matched = logs.filter((log) => {
+      if (actionFilter !== "all" && log.action !== actionFilter) return false;
+      if (methodFilter !== "all" && (log.access_method || "qr") !== methodFilter) return false;
+      if (!q) return true;
+      const passIdStr = log.visitor_pass?.id ? formatPassId(log.visitor_pass.id).toLowerCase() : "";
+      const rawPassIdStr = log.visitor_pass?.id ? String(log.visitor_pass.id) : "";
+      return (
+        passIdStr.includes(q) ||
+        rawPassIdStr.includes(q) ||
+        (log.action && log.action.toLowerCase().includes(q)) ||
+        (log.visitor_pass?.vehicle_number && log.visitor_pass.vehicle_number.toLowerCase().includes(q)) ||
+        (log.visitor_pass?.visitor_name && log.visitor_pass.visitor_name.toLowerCase().includes(q)) ||
+        (log.guard?.full_name && log.guard.full_name.toLowerCase().includes(q))
+      );
+    });
+    return sortData(filterByDateRange(matched, "timestamp"));
+  }, [logs, actionFilter, methodFilter, deferredSearchQuery, fromDate, toDate, sortOrder]);
 
-  const groupedLogs = (() => {
+  const groupedLogs = useMemo(() => {
     const groups = {};
-    dateFilteredLogs.forEach((log) => {
+    for (let i = 0; i < dateFilteredLogs.length; i++) {
+      const log = dateFilteredLogs[i];
       const key = getDateKey(log.timestamp);
       if (!groups[key]) groups[key] = [];
       groups[key].push(log);
-    });
-
+    }
     return Object.keys(groups)
       .sort((a, b) => b.localeCompare(a))
       .map((key) => ({
@@ -376,7 +412,7 @@ export default function AdminDashboard() {
         dateLabel: formatDateGroupHeader(key),
         logs: groups[key],
       }));
-  })();
+  }, [dateFilteredLogs]);
 
   const handleShowTenMore = (dateKey) => {
     setVisibleCounts((prev) => ({
@@ -655,21 +691,10 @@ export default function AdminDashboard() {
           </button>
           <button
             className={`tab ${activeTab === "anpr_images" ? "active" : ""}`}
-            onClick={async () => {
-              setActiveTab("anpr_images");
-              setLoadingSamples(true);
-              try {
-                const res = await API.get("/api/admin/anpr-samples");
-                setAnprSamples(Array.isArray(res.data) ? res.data : []);
-              } catch {
-                setAnprSamples([]);
-              } finally {
-                setLoadingSamples(false);
-              }
-            }}
+            onClick={() => setActiveTab("anpr_images")}
             style={{ display: "flex", alignItems: "center", gap: "6px" }}
           >
-            <ImageIcon size={16} /> ANPR Scan Images ({anprSamples.length})
+            <ImageIcon size={16} /> ANPR Scan Images{samplesLoaded ? ` (${anprSamples.length})` : ""}
           </button>
         </div>
 
@@ -706,6 +731,8 @@ export default function AdminDashboard() {
                     <img
                       src={s.image_data}
                       alt={s.plate_number}
+                      loading="lazy"
+                      decoding="async"
                       onClick={() => setPreviewSample(s)}
                       title="Click to inspect full photo"
                       style={{ width: "100%", height: "150px", objectFit: "contain", display: "block", background: "#0f172a", cursor: "pointer", padding: "4px" }}
@@ -880,58 +907,6 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {previewSample && (
-          <div
-            onClick={() => setPreviewSample(null)}
-            style={{
-              position: "fixed",
-              inset: 0,
-              background: "rgba(15, 23, 42, 0.78)",
-              zIndex: 9999,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "16px",
-            }}
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                background: "#ffffff",
-                color: "#0f172a",
-                borderRadius: "14px",
-                maxWidth: "680px",
-                width: "100%",
-                overflow: "hidden",
-                boxShadow: "0 20px 50px rgba(0,0,0,0.35)",
-              }}
-            >
-              <img
-                src={previewSample.image_data}
-                alt={previewSample.plate_number}
-                style={{ width: "100%", maxHeight: "70vh", objectFit: "contain", background: "#0f172a", display: "block" }}
-              />
-              <div style={{ padding: "14px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-                <div>
-                  <strong style={{ fontSize: "1.15rem", letterSpacing: "0.05em" }}>{previewSample.plate_number}</strong>
-                  <div style={{ fontSize: "0.82rem", color: "#475569", marginTop: "2px" }}>
-                    {Math.round(Number(previewSample.confidence || 0))}% confidence • {formatDateTime(previewSample.created_at)}
-                  </div>
-                  {previewSample.visitor_pass && (
-                    <div style={{ fontSize: "0.82rem", color: "#0f172a", marginTop: "6px" }}>
-                      <strong>Pass {formatPassId(previewSample.visitor_pass.id)}:</strong> {previewSample.visitor_pass.visitor_name} ({previewSample.visitor_pass.purpose || "Visitor Pass"})
-                      {previewSample.visitor_pass.resident_name ? ` — Host: ${previewSample.visitor_pass.resident_name}` : ""}
-                    </div>
-                  )}
-                </div>
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => setPreviewSample(null)}>
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
         {activeTab === "approved" && (
           <div className="panel">
             <div className="panel-header">
@@ -1044,58 +1019,6 @@ export default function AdminDashboard() {
                 </table>
               </div>
             )}
-          </div>
-        )}
-
-        {previewSample && (
-          <div
-            onClick={() => setPreviewSample(null)}
-            style={{
-              position: "fixed",
-              inset: 0,
-              background: "rgba(15, 23, 42, 0.78)",
-              zIndex: 9999,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "16px",
-            }}
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                background: "#ffffff",
-                color: "#0f172a",
-                borderRadius: "14px",
-                maxWidth: "680px",
-                width: "100%",
-                overflow: "hidden",
-                boxShadow: "0 20px 50px rgba(0,0,0,0.35)",
-              }}
-            >
-              <img
-                src={previewSample.image_data}
-                alt={previewSample.plate_number}
-                style={{ width: "100%", maxHeight: "70vh", objectFit: "contain", background: "#0f172a", display: "block" }}
-              />
-              <div style={{ padding: "14px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-                <div>
-                  <strong style={{ fontSize: "1.15rem", letterSpacing: "0.05em" }}>{previewSample.plate_number}</strong>
-                  <div style={{ fontSize: "0.82rem", color: "#475569", marginTop: "2px" }}>
-                    {Math.round(Number(previewSample.confidence || 0))}% confidence • {formatDateTime(previewSample.created_at)}
-                  </div>
-                  {previewSample.visitor_pass && (
-                    <div style={{ fontSize: "0.82rem", color: "#0f172a", marginTop: "6px" }}>
-                      <strong>Pass {formatPassId(previewSample.visitor_pass.id)}:</strong> {previewSample.visitor_pass.visitor_name} ({previewSample.visitor_pass.purpose || "Visitor Pass"})
-                      {previewSample.visitor_pass.resident_name ? ` — Host: ${previewSample.visitor_pass.resident_name}` : ""}
-                    </div>
-                  )}
-                </div>
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => setPreviewSample(null)}>
-                  Close
-                </button>
-              </div>
-            </div>
           </div>
         )}
 
@@ -1231,11 +1154,15 @@ export default function AdminDashboard() {
         )}
 
         {activeTab === "rfid" && (
-          <RfidRegistryPanel canManage={true} onLogUpdate={fetchLogs} />
+          <Suspense fallback={<p className="empty-state">Loading RFID registry...</p>}>
+            <RfidRegistryPanel canManage={true} onLogUpdate={fetchLogs} />
+          </Suspense>
         )}
 
         {activeTab === "permanent" && (
-          <PermanentVehiclesPanel isAdmin={true} onChanged={fetchLogs} setToast={setToast} />
+          <Suspense fallback={<p className="empty-state">Loading permanent vehicles...</p>}>
+            <PermanentVehiclesPanel isAdmin={true} onChanged={fetchLogs} setToast={setToast} />
+          </Suspense>
         )}
 
         {activeTab === "apikeys" && (

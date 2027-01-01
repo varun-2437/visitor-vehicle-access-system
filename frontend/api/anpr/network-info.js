@@ -13,12 +13,17 @@ export default async function handler(req, res) {
   const wake = String(req.query?.wake || "").toLowerCase() === "true";
   const timeoutMs = wake ? 6000 : 2500;
 
-  const shared = await getSharedServiceSettings();
   const hdrMode = String(req.headers["x-plate-reader-mode"] || "").trim().toLowerCase();
   const hdrUrl = String(req.headers["x-plate-reader-url"] || "").trim();
+  const hasExplicitOverride = Boolean(hdrMode && (hdrMode === "hf" || hdrUrl));
+  const shared = hasExplicitOverride ? {} : await getSharedServiceSettings();
 
   const activeMode = hdrMode || shared.plate_reader_mode || "auto";
   const activeCustomUrl = hdrUrl || shared.plate_reader_url || "";
+
+  if (!wake && !hdrMode && !hdrUrl) {
+    res.setHeader("Cache-Control", "public, s-maxage=15, stale-while-revalidate=30");
+  }
   const endpoints = resolvePlateReaderEndpoints(activeMode, activeCustomUrl);
 
   const primary = endpoints.find((ep) => !ep.includes(".hf.space")) || "";

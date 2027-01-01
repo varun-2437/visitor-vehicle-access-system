@@ -1,3 +1,25 @@
+const DATE_TIME_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+});
+
+const TIME_ONLY_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+});
+
+const GROUP_DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  weekday: "long",
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+});
+
 /**
  * Formats ISO date string from backend to user's local date and time string cleanly.
  * Ensures UTC timestamps without 'Z' are parsed correctly as UTC.
@@ -9,14 +31,7 @@ export function formatDateTime(dateStr) {
     : dateStr;
   const d = new Date(isoStr);
   if (isNaN(d.getTime())) return dateStr;
-  return d.toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
+  return DATE_TIME_FORMATTER.format(d);
 }
 
 /**
@@ -29,11 +44,7 @@ export function formatTimeOnly(dateStr) {
     : dateStr;
   const d = new Date(isoStr);
   if (isNaN(d.getTime())) return dateStr;
-  return d.toLocaleTimeString(undefined, {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
+  return TIME_ONLY_FORMATTER.format(d);
 }
 
 /**
@@ -59,12 +70,7 @@ export function formatDateGroupHeader(dateKey) {
   if (!dateKey || dateKey === "1970-01-01") return "Unknown Date";
   const [year, month, day] = dateKey.split("-").map(Number);
   const d = new Date(year, month - 1, day);
-  return d.toLocaleDateString(undefined, {
-    weekday: "long",
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+  return GROUP_DATE_FORMATTER.format(d);
 }
 
 /**

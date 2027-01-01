@@ -22,7 +22,16 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ detail: "Method not allowed" });
 
   const startTime = Date.now();
-  const { fields, imageBuffer } = await parseIncomingPayload(req);
+  let parsedPayload;
+  try {
+    parsedPayload = await parseIncomingPayload(req);
+  } catch (err) {
+    if (err?.statusCode === 413) {
+      return res.status(413).json({ detail: err.message });
+    }
+    return res.status(400).json({ detail: "Failed to parse request payload." });
+  }
+  const { fields, imageBuffer } = parsedPayload;
 
   let detectedPlate = "";
   let confidence = 0.0;
@@ -37,9 +46,10 @@ export default async function handler(req, res) {
     modelName = "Simulator / Manual Override";
     engineUsed = "manual";
   } else if (imageBuffer && imageBuffer.length > 0) {
-    const shared = await getSharedServiceSettings();
     const hdrMode = String(fields.plate_reader_mode || req.headers["x-plate-reader-mode"] || "").trim().toLowerCase();
     const hdrUrl = String(fields.plate_reader_url || req.headers["x-plate-reader-url"] || "").trim();
+    const hasExplicitOverride = Boolean(hdrMode && (hdrMode === "hf" || hdrUrl));
+    const shared = hasExplicitOverride ? {} : await getSharedServiceSettings();
 
     const mode = hdrMode || shared.plate_reader_mode || "auto";
     const customUrl = hdrUrl || shared.plate_reader_url || "";
@@ -85,27 +95,19 @@ export default async function handler(req, res) {
   }
 
   const skipLog = String(fields.skip_sample_log || "").toLowerCase() === "true";
-  if (!skipLog && imageBuffer && imageBuffer.length > 0 && imageBuffer.length <= 450000) {
-    try {
-      await callSupabaseRpc("vvas_save_anpr_sample", {
+  const shouldSaveSample = !skipLog && imageBuffer && imageBuffer.length > 0 && imageBuffer.length <= 450000;
+  const savePromise = shouldSaveSample
+    ? callSupabaseRpc("vvas_save_anpr_sample", {
         p_plate_number: detectedPlate,
         p_confidence: Math.round(confidence * 100),
         p_image_data: `data:image/jpeg;base64,${imageBuffer.toString("base64")}`,
         p_source: engineUsed,
-      });
-    } catch {
-      // Non-fatal
-    }
-  }
-
-  let matchingPass = null;
-  try {
-    matchingPass = await callSupabaseRpc("vvas_match_plate_pass", {
-      p_plate: detectedPlate,
-    });
-  } catch {
-    matchingPass = null;
-  }
+      }).catch(() => null)
+    : Promise.resolve(null);
+  const matchPromise = callSupabaseRpc("vvas_match_plate_pass", {
+    p_plate: detectedPlate,
+  }).catch(() => null);
+  const [, matchingPass] = await Promise.all([savePromise, matchPromise]);
 
   const passFound = Boolean(matchingPass && matchingPass.id);
   return res.status(200).json({

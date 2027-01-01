@@ -119,6 +119,12 @@ class MainActivity : AppCompatActivity() {
         backendStatusMonitor?.stop()
     }
 
+    override fun onDestroy() {
+        backendStatusMonitor?.shutdown()
+        backendStatusMonitor = null
+        super.onDestroy()
+    }
+
     private fun applyWindowInsets() {
         val initialTop = binding.topAppBar.paddingTop
         val initialLeft = binding.topAppBar.paddingLeft

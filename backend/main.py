@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from sqlalchemy import text
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from database import engine, Base, SessionLocal
 from models import User, UserRole
@@ -28,6 +29,7 @@ app = FastAPI(
 
 
 # ─── Security Middleware ───
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(CSRFMiddleware)
 
 # ─── CORS Middleware ───
@@ -40,8 +42,16 @@ app.add_middleware(
 )
 
 # ─── Static Files (QR code images & Test Suite Dashboard) ───
+class _ImmutableStaticFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        if resp.status_code == 200:
+            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return resp
+
+
 if QR_CODES_DIR.exists():
-    app.mount("/qr_codes", StaticFiles(directory=str(QR_CODES_DIR)), name="qr_codes")
+    app.mount("/qr_codes", _ImmutableStaticFiles(directory=str(QR_CODES_DIR)), name="qr_codes")
 tests_dir = BASE_DIR.parent / "tests"
 if tests_dir.exists():
     app.mount("/tests", StaticFiles(directory=str(tests_dir), html=True), name="tests")

@@ -9,12 +9,16 @@ from database import get_db
 from models import User
 from config import SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES
 
+import os
 import threading
 import time
 import bcrypt
+import requests as _requests
 
+_supa_session = _requests.Session()
 _supa_user_cache_lock = threading.Lock()
 _supa_user_cache = {}
+_SUPA_CACHE_MAX = 512
 
 # ─── Password Hashing (bcrypt) ───
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -66,14 +70,12 @@ def resolve_supabase_user(request: Request, token: str, cache_ttl: float = 0.0) 
             if cached and (now - cached[0]) < cache_ttl:
                 return cached[1]
     try:
-        import os
-        import requests as _requests
         supa_url = os.getenv("SUPABASE_URL", "https://dvwrtqhwzzwdgfanimnd.supabase.co").rstrip("/")
         supa_key = os.getenv(
             "SUPABASE_ANON_KEY",
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR2d3J0cWh3enp3ZGdmYW5pbW5kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MDcxOTUsImV4cCI6MjExMTE4MzE5NX0.YESpcBuvs-sus1REZCF5VQJzLaYeQo9gl8-aDQvNWag",
         )
-        resp = _requests.post(
+        resp = _supa_session.post(
             f"{supa_url}/rest/v1/rpc/vvas_me",
             headers={
                 "apikey": supa_key,
@@ -97,8 +99,12 @@ def resolve_supabase_user(request: Request, token: str, cache_ttl: float = 0.0) 
                     approval_status="approved",
                 )
                 if cache_ttl > 0:
+                    now_save = time.time()
                     with _supa_user_cache_lock:
-                        _supa_user_cache[uid] = (time.time(), user)
+                        if len(_supa_user_cache) >= _SUPA_CACHE_MAX:
+                            oldest_key = min(_supa_user_cache, key=lambda k: _supa_user_cache[k][0])
+                            _supa_user_cache.pop(oldest_key, None)
+                        _supa_user_cache[uid] = (now_save, user)
                 return user
     except Exception as err:
         print(f"⚠️ Supabase session verification failed: {err}")
@@ -108,7 +114,7 @@ def resolve_supabase_user(request: Request, token: str, cache_ttl: float = 0.0) 
 def get_current_user(request: Request, token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
     """Decode JWT token (or Supabase-mode session header) and return the current user."""
     if token == "vvas-supabase-session" or token.startswith("supabase-"):
-        supa_user = resolve_supabase_user(request, token)
+        supa_user = resolve_supabase_user(request, token, cache_ttl=30.0)
         if supa_user:
             return supa_user
         raise HTTPException(

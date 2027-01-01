@@ -1,14 +1,19 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { CheckCircleIcon, XCircleIcon, AlertCircleIcon, BellIcon, CloseIcon } from "./Icons";
 
 export default function Toast({ message, type = "success", onClose, duration = 4000 }) {
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+
   useEffect(() => {
     if (!message) return;
     const timer = setTimeout(() => {
-      onClose();
+      onCloseRef.current?.();
     }, duration);
     return () => clearTimeout(timer);
-  }, [message, duration, onClose]);
+  }, [message, duration]);
 
   if (!message) return null;
 

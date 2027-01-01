@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import API from "../api";
+import { downscaleImageFile } from "../utils/imageResize";
 
 const VALIDITY_OPTIONS = [
   { value: 6, label: "6 Months" },
@@ -283,9 +284,10 @@ export default function PermanentVehicleCard({ ownerRole = "parent", user }) {
                 accept="image/*"
                 capture="environment"
                 style={{ display: "none" }}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
+                onChange={async (e) => {
+                  const rawFile = e.target.files?.[0];
+                  if (!rawFile) return;
+                  const file = await downscaleImageFile(rawFile, 1024);
                   const reader = new FileReader();
                   reader.onload = () => setForm((prev) => ({ ...prev, plate_image_url: String(reader.result || "") }));
                   reader.readAsDataURL(file);

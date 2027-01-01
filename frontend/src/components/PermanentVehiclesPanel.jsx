@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo } from "react";
 import API from "../api";
 
+const SHORT_DATE_FORMATTER = new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+
 export default function PermanentVehiclesPanel({ isAdmin = false, onChanged, setToast }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -94,7 +96,7 @@ export default function PermanentVehiclesPanel({ isAdmin = false, onChanged, set
 
   const formatDate = (iso) => {
     if (!iso) return "—";
-    return new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+    return SHORT_DATE_FORMATTER.format(new Date(iso));
   };
 
   return (
@@ -184,6 +186,8 @@ export default function PermanentVehiclesPanel({ isAdmin = false, onChanged, set
                         <img
                           src={row.plate_image_url}
                           alt="Plate"
+                          loading="lazy"
+                          decoding="async"
                           style={{ width: "36px", height: "22px", objectFit: "cover", borderRadius: "4px", border: "1px solid var(--border)" }}
                         />
                         View

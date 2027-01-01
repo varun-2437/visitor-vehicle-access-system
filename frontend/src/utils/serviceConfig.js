@@ -243,22 +243,38 @@ export function savePlateReaderServiceConfig(mode, host, url) {
   window.dispatchEvent(new CustomEvent("vvas:service-config-updated"));
 }
 
-export async function fetchSharedServiceSettings() {
-  try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/vvas_get_service_settings`, {
-      method: "POST",
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: "{}",
-    });
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
-    return null;
+let sharedSettingsCache = { ts: 0, promise: null, data: null };
+const SHARED_SETTINGS_TTL_MS = 15000;
+
+export async function fetchSharedServiceSettings(force = false) {
+  const now = Date.now();
+  if (!force && sharedSettingsCache.data && now - sharedSettingsCache.ts < SHARED_SETTINGS_TTL_MS) {
+    return sharedSettingsCache.data;
   }
+  if (!force && sharedSettingsCache.promise) {
+    return sharedSettingsCache.promise;
+  }
+  const req = fetch(`${SUPABASE_URL}/rest/v1/rpc/vvas_get_service_settings`, {
+    method: "POST",
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: "{}",
+  })
+    .then(async (res) => {
+      if (!res.ok) return null;
+      const data = await res.json();
+      sharedSettingsCache = { ts: Date.now(), promise: null, data };
+      return data;
+    })
+    .catch(() => {
+      sharedSettingsCache = { ts: 0, promise: null, data: null };
+      return null;
+    });
+  sharedSettingsCache = { ...sharedSettingsCache, promise: req };
+  return req;
 }
 
 export async function saveSharedServiceSettings({
@@ -285,7 +301,9 @@ export async function saveSharedServiceSettings({
       }),
     });
     if (!res.ok) return null;
-    return await res.json();
+    const saved = await res.json();
+    sharedSettingsCache = { ts: Date.now(), promise: null, data: saved };
+    return saved;
   } catch {
     return null;
   }

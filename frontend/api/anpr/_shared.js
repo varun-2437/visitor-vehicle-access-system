@@ -46,23 +46,40 @@ export function extractValidPlate(rawText) {
   return "";
 }
 
-export async function getSharedServiceSettings() {
-  try {
-    const data = await callSupabaseRpc("vvas_get_service_settings", {});
-    return {
-      backend_mode: data?.backend_mode || "auto",
-      backend_url: data?.backend_url || "",
-      plate_reader_mode: data?.plate_reader_mode || "auto",
-      plate_reader_url: data?.plate_reader_url || "",
-    };
-  } catch {
-    return {
-      backend_mode: "auto",
-      backend_url: "",
-      plate_reader_mode: "auto",
-      plate_reader_url: "",
-    };
+let _sharedSettingsCache = { ts: 0, promise: null, data: null };
+const SHARED_SETTINGS_TTL_MS = 15000;
+const DEFAULT_SETTINGS = {
+  backend_mode: "auto",
+  backend_url: "",
+  plate_reader_mode: "auto",
+  plate_reader_url: "",
+};
+
+export async function getSharedServiceSettings(force = false) {
+  const now = Date.now();
+  if (!force && _sharedSettingsCache.data && now - _sharedSettingsCache.ts < SHARED_SETTINGS_TTL_MS) {
+    return _sharedSettingsCache.data;
   }
+  if (!force && _sharedSettingsCache.promise) {
+    return _sharedSettingsCache.promise;
+  }
+  const req = callSupabaseRpc("vvas_get_service_settings", {})
+    .then((data) => {
+      const normalized = {
+        backend_mode: data?.backend_mode || "auto",
+        backend_url: data?.backend_url || "",
+        plate_reader_mode: data?.plate_reader_mode || "auto",
+        plate_reader_url: data?.plate_reader_url || "",
+      };
+      _sharedSettingsCache = { ts: Date.now(), promise: null, data: normalized };
+      return normalized;
+    })
+    .catch(() => {
+      _sharedSettingsCache = { ts: 0, promise: null, data: null };
+      return DEFAULT_SETTINGS;
+    });
+  _sharedSettingsCache = { ..._sharedSettingsCache, promise: req };
+  return req;
 }
 
 export function resolvePlateReaderEndpoints(mode = "auto", customUrl = "") {
@@ -136,22 +153,21 @@ async function invokeGradioHf(endpointUrl, imageBuffer) {
     signal: AbortSignal.timeout(40000),
   });
   if (!sseRes.ok) throw new Error(`HF result HTTP ${sseRes.status}`);
-  const rawText = await sseRes.text();
 
-  const lines = rawText.split(/\r?\n/);
-  for (const line of lines) {
-    if (!line.startsWith("data:")) continue;
+  const parseSseLine = (line) => {
+    if (!line.startsWith("data:")) return null;
     const payloadStr = line.slice(5).trim();
-    if (!payloadStr || payloadStr === "null") continue;
+    if (!payloadStr || payloadStr === "null") return null;
     let parsed;
     try {
       parsed = JSON.parse(payloadStr);
     } catch {
-      continue;
+      return null;
     }
     const items = Array.isArray(parsed) ? parsed : [parsed];
     for (const item of items) {
-      if (item && typeof item === "object" && Array.isArray(item.plates) && item.plates.length > 0) {
+      if (item && typeof item === "object" && Array.isArray(item.plates)) {
+        if (item.plates.length === 0) return { plate: "", confidence: 0, engine_used: "hf_fallback" };
         const best = item.plates[0];
         return {
           plate: extractValidPlate(best.number || best.plate || "") || normalizePlateString(best.number || best.plate || ""),
@@ -164,16 +180,72 @@ async function invokeGradioHf(endpointUrl, imageBuffer) {
         if (cand) return { plate: cand, confidence: 0.85, engine_used: "hf_fallback" };
       }
     }
+    return null;
+  };
+
+  if (sseRes.body?.getReader) {
+    const reader = sseRes.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() || "";
+        for (const line of lines) {
+          const hit = parseSseLine(line);
+          if (hit) {
+            await reader.cancel().catch(() => {});
+            return hit;
+          }
+        }
+      }
+      if (buffer) {
+        const hit = parseSseLine(buffer);
+        if (hit) return hit;
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    return { plate: "", confidence: 0, engine_used: "hf_fallback" };
+  }
+
+  const rawText = await sseRes.text();
+  for (const line of rawText.split(/\r?\n/)) {
+    const hit = parseSseLine(line);
+    if (hit) return hit;
   }
   return { plate: "", confidence: 0, engine_used: "hf_fallback" };
 }
 
-export function readRawBody(req) {
+const MAX_BODY_BYTES = 10 * 1024 * 1024;
+
+export function readRawBody(req, maxBytes = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     const chunks = [];
-    req.on("data", (c) => chunks.push(c));
-    req.on("end", () => resolve(Buffer.concat(chunks)));
-    req.on("error", reject);
+    let total = 0;
+    let aborted = false;
+    req.on("data", (c) => {
+      if (aborted) return;
+      total += c.length;
+      if (total > maxBytes) {
+        aborted = true;
+        const err = new Error("Request payload exceeds maximum allowed size (10 MB).");
+        err.statusCode = 413;
+        req.destroy(err);
+        reject(err);
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on("end", () => {
+      if (!aborted) resolve(Buffer.concat(chunks));
+    });
+    req.on("error", (err) => {
+      if (!aborted) reject(err);
+    });
   });
 }
 

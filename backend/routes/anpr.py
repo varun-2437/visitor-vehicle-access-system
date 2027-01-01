@@ -10,11 +10,14 @@ The AI model receives input data via:
 import os
 import re
 import io
+import json
 import time
 import base64
 import socket
+import asyncio
 import threading
 import urllib.request
+import requests as _requests
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Optional, List
@@ -36,9 +39,20 @@ SUPABASE_ANON_KEY = os.getenv(
 )
 
 
+_http_session = _requests.Session()
+_probe_pool = ThreadPoolExecutor(max_workers=4)
+_bg_sample_pool = ThreadPoolExecutor(max_workers=2)
+_MAX_UPLOAD_BYTES = 15 * 1024 * 1024
+_lan_ip_cache = {"ip": None, "ts": 0.0}
+_qr_cache = {"url": None, "data_uri": None}
+_probe_cache_lock = threading.Lock()
+_probe_cache = {}
+_PROBE_CACHE_TTL = 15.0
+_frame_lock = threading.Lock()
+
+
 def _supabase_rpc(name: str, payload: dict):
-    import requests as _requests
-    resp = _requests.post(
+    resp = _http_session.post(
         f"{SUPABASE_URL}/rest/v1/rpc/{name}",
         headers={
             "apikey": SUPABASE_ANON_KEY,
@@ -92,6 +106,14 @@ def _match_pass_supabase(clean_detected: str):
     if not clean_detected:
         return None
     try:
+        matched = _supabase_rpc("vvas_match_plate_pass", {"p_plate": clean_detected})
+        if isinstance(matched, dict) and matched.get("id"):
+            return _supa_pass_obj(matched)
+        if matched is None or matched == {}:
+            return None
+    except Exception:
+        pass
+    try:
         supa_passes = _supabase_rpc(
             "vvas_api_get_passes",
             {"p_user_id": 1, "p_role": "admin", "p_from_date": None, "p_to_date": None, "p_all_time": True},
@@ -142,6 +164,7 @@ def get_optional_user(
 latest_remote_frame = {
     "image_bytes": None,
     "preview_base64": None,
+    "preview_frame_id": -1,
     "timestamp": None,
     "device_info": "Unknown Phone",
     "frame_id": 0,
@@ -161,17 +184,21 @@ _bg_anpr_last_run = 0.0
 # ─── ANPR Inference uses Plate Reader HTTP Service (YOLOv8 + TrOCR on :7860) ───
 
 def get_lan_ip():
-    """Retrieve LAN IP of this machine so phones on the same Wi-Fi can connect."""
+    """Retrieve LAN IP (cached for 60s) so phones on the same Wi-Fi can connect."""
+    now = time.time()
+    if _lan_ip_cache["ip"] and (now - _lan_ip_cache["ts"]) < 60.0:
+        return _lan_ip_cache["ip"]
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
-        # doesn't need to be reachable
         s.connect(('10.255.255.255', 1))
-        IP = s.getsockname()[0]
+        ip = s.getsockname()[0]
     except Exception:
-        IP = '127.0.0.1'
+        ip = '127.0.0.1'
     finally:
         s.close()
-    return IP
+    _lan_ip_cache["ip"] = ip
+    _lan_ip_cache["ts"] = now
+    return ip
 
 # Strict Plate Validation Patterns (Indian RTO & Bharat BH Series)
 STANDARD_PLATE_EXACT = re.compile(r'^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{3,4}$')
@@ -295,7 +322,9 @@ async def detect_vehicle_plate(
 
     # Case 1: Image sent as multipart file upload (from guard camera or file chooser)
     if file:
-        image_bytes = await file.read()
+        image_bytes = await file.read(_MAX_UPLOAD_BYTES + 1)
+        if len(image_bytes) > _MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="Uploaded image exceeds 15 MB limit.")
     # Case 2: Image sent as base64 string (from live webcam canvas)
     elif image_base64:
         if "," in image_base64:
@@ -477,20 +506,23 @@ def _downscale_for_anpr(image_bytes: bytes, max_dim: int = 1280) -> bytes:
         from PIL import Image as _PilImage, ImageOps as _ImageOps
 
         with _PilImage.open(_io.BytesIO(image_bytes)) as img:
+            w, h = img.size
+            if max(w, h) <= max_dim:
+                return image_bytes
             img = _ImageOps.exif_transpose(img).convert("RGB")
             w, h = img.size
             if max(w, h) > max_dim:
                 scale = max_dim / float(max(w, h))
-                img = img.resize((max(1, int(w * scale)), max(1, int(h * scale))), _PilImage.Resampling.LANCZOS)
+                img = img.resize((max(1, int(w * scale)), max(1, int(h * scale))), _PilImage.Resampling.BILINEAR)
                 buf = _io.BytesIO()
-                img.save(buf, format="JPEG", quality=88, optimize=True)
+                img.save(buf, format="JPEG", quality=88)
                 return buf.getvalue()
     except Exception:
         pass
     return image_bytes
 
 
-def _save_anpr_sample(plate_num: str, conf_pct: float, image_uri: str, source: str) -> None:
+def _save_anpr_sample_sync(plate_num: str, conf_pct: float, image_uri: str, source: str) -> None:
     try:
         _supabase_rpc("vvas_save_anpr_sample", {
             "p_plate_number": plate_num,
@@ -502,6 +534,13 @@ def _save_anpr_sample(plate_num: str, conf_pct: float, image_uri: str, source: s
         pass
 
 
+def _save_anpr_sample(plate_num: str, conf_pct: float, image_uri: str, source: str) -> None:
+    try:
+        _bg_sample_pool.submit(_save_anpr_sample_sync, plate_num, conf_pct, image_uri, source)
+    except Exception:
+        pass
+
+
 def _invoke_plate_reader(
     endpoint_url: str,
     send_bytes: bytes,
@@ -509,36 +548,38 @@ def _invoke_plate_reader(
     start_time: float,
     save_sample: bool = True,
 ):
-    import json as _json
-    import requests as _requests
-
     if ".hf.space" in endpoint_url:
         hf_base = endpoint_url.split("/api/")[0].rstrip("/")
-        up_resp = _requests.post(
+        up_resp = _http_session.post(
             f"{hf_base}/gradio_api/upload",
             files={"files": ("snapshot.jpg", send_bytes, "image/jpeg")},
             timeout=(4, 25),
         )
         up_resp.raise_for_status()
         up_path = up_resp.json()[0]
-        call_resp = _requests.post(
+        call_resp = _http_session.post(
             f"{hf_base}/gradio_api/call/infer_plate_gradio",
             json={"data": [{"path": up_path}]},
             timeout=(4, 25),
         )
         call_resp.raise_for_status()
         event_id = call_resp.json()["event_id"]
-        sse_resp = _requests.get(
+        sse_resp = _http_session.get(
             f"{hf_base}/gradio_api/call/infer_plate_gradio/{event_id}",
             timeout=(4, 65),
+            stream=True,
         )
         sse_resp.raise_for_status()
         hf_plates = []
-        for line in sse_resp.text.splitlines():
-            if line.startswith("data:"):
-                payload = _json.loads(line[5:].strip())
-                if isinstance(payload, list) and payload and isinstance(payload[0], dict):
-                    hf_plates = payload[0].get("plates") or []
+        try:
+            for raw_line in sse_resp.iter_lines(decode_unicode=True):
+                if raw_line and raw_line.startswith("data:"):
+                    payload = json.loads(raw_line[5:].strip())
+                    if isinstance(payload, list) and payload and isinstance(payload[0], dict):
+                        hf_plates = payload[0].get("plates") or []
+                        break
+        finally:
+            sse_resp.close()
         if not hf_plates:
             return None
         best = max(hf_plates, key=lambda p: float(p.get("confidence", 0)))
@@ -557,7 +598,7 @@ def _invoke_plate_reader(
             "engine_used": "hf_fallback",
         }
 
-    pr_resp = _requests.post(
+    pr_resp = _http_session.post(
         endpoint_url,
         files={"photo": ("snapshot.jpg", send_bytes, "image/jpeg")},
         data={"mode": "photo" if allow_slow_ocr else "camera"},
@@ -589,30 +630,38 @@ def _invoke_plate_reader(
     }
 
 
-def _probe_plate_engine(url: str, timeout_sec: float = 2.5) -> dict:
+def _probe_plate_engine(url: str, timeout_sec: float = 2.5, use_cache: bool = True) -> dict:
     if not url:
         return {"configured": False, "reachable": False, "latency_ms": None, "status_code": None}
-    import requests as _requests
+    now = time.time()
+    if use_cache:
+        with _probe_cache_lock:
+            cached = _probe_cache.get(url)
+            if cached and (now - cached[0]) < _PROBE_CACHE_TTL:
+                return cached[1]
     t0 = time.time()
     is_hf = ".hf.space" in url
     base = url.split("/api/")[0].rstrip("/")
     probe_url = f"{base}/gradio_api/info" if is_hf else f"{base}/"
     try:
-        r = _requests.get(probe_url, timeout=(min(timeout_sec, 2.5), timeout_sec))
+        r = _http_session.get(probe_url, timeout=(min(timeout_sec, 2.5), timeout_sec))
         # For Gradio 5 HF Space, /gradio_api/info returns 200 when active; 503 means paused/building
         reachable = 200 <= r.status_code < 400
         if is_hf and r.status_code == 404:
-            r2 = _requests.get(f"{base}/", timeout=(min(timeout_sec, 2.5), timeout_sec))
+            r2 = _http_session.get(f"{base}/", timeout=(min(timeout_sec, 2.5), timeout_sec))
             reachable = 200 <= r2.status_code < 400
             r = r2
-        return {
+        result = {
             "configured": True,
             "reachable": reachable,
             "latency_ms": round((time.time() - t0) * 1000),
             "status_code": r.status_code,
         }
     except Exception:
-        return {"configured": True, "reachable": False, "latency_ms": None, "status_code": None}
+        result = {"configured": True, "reachable": False, "latency_ms": None, "status_code": None}
+    with _probe_cache_lock:
+        _probe_cache[url] = (time.time(), result)
+    return result
 
 
 _service_config_lock = threading.Lock()
@@ -627,12 +676,11 @@ _HF_DEFAULT_URL = "https://varun-77-vvas-plate-reader.hf.space/api/v1/plates"
 def _sync_service_config_from_supabase(force: bool = False):
     now = time.time()
     with _service_config_lock:
-        if not force and (now - _RUNTIME_SERVICE_CONFIG["last_synced"] < 5.0):
+        if not force and (now - _RUNTIME_SERVICE_CONFIG["last_synced"] < 30.0):
             return
     try:
-        resp = _supabase_rpc("vvas_get_service_settings", {})
-        if resp.status_code == 200:
-            data = resp.json() or {}
+        data = _supabase_rpc("vvas_get_service_settings", {})
+        if isinstance(data, dict):
             with _service_config_lock:
                 _RUNTIME_SERVICE_CONFIG["plate_reader_mode"] = str(data.get("plate_reader_mode") or "auto").strip().lower()
                 _RUNTIME_SERVICE_CONFIG["plate_reader_url"] = _normalize_plate_endpoint(str(data.get("plate_reader_url") or ""))
@@ -730,18 +778,24 @@ def update_service_config(payload: dict):
 
 
 @router.get("/network-info")
-def get_network_info(request: Request, wake: bool = False):
-    """Returns phone cam URL and live parallel per-engine ANPR reachability."""
+def get_network_info(request: Request, wake: bool = False, include_qr: bool = True):
+    """Returns phone cam URL and cached parallel per-engine ANPR reachability."""
     lan_ip = get_lan_ip()
     frontend_url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
     if not frontend_url and os.getenv("RAILWAY_ENVIRONMENT"):
         frontend_url = "https://visitor-vehicle-access-system.vercel.app"
     phone_url = f"{frontend_url}/phone-camera" if frontend_url else f"http://{lan_ip}:5173/phone-camera"
-    qr_data_uri = generate_qr_code_file(phone_url)
+    qr_data_uri = None
+    if include_qr:
+        if _qr_cache["url"] != phone_url or not _qr_cache["data_uri"]:
+            _qr_cache["url"] = phone_url
+            _qr_cache["data_uri"] = generate_qr_code_file(phone_url)
+        qr_data_uri = _qr_cache["data_uri"]
 
-    _sync_service_config_from_supabase()
     hdr_mode = (request.headers.get("X-Plate-Reader-Mode") or "").strip().lower() or None
     hdr_url = (request.headers.get("X-Plate-Reader-Url") or "").strip() or None
+    if not (hdr_mode and (hdr_mode == "hf" or hdr_url)):
+        _sync_service_config_from_supabase()
     with _service_config_lock:
         active_mode = hdr_mode or _RUNTIME_SERVICE_CONFIG["plate_reader_mode"]
         active_custom_url = _normalize_plate_endpoint(hdr_url or _RUNTIME_SERVICE_CONFIG["plate_reader_url"] or "")
@@ -750,11 +804,10 @@ def get_network_info(request: Request, wake: bool = False):
     fallback = os.getenv("PLATE_READER_FALLBACK_URL", _HF_DEFAULT_URL).strip()
     timeout_sec = 6.0 if wake else 2.5
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        ec2_fut = pool.submit(_probe_plate_engine, primary, timeout_sec)
-        hf_fut = pool.submit(_probe_plate_engine, fallback, timeout_sec)
-        ec2_info = ec2_fut.result()
-        hf_info = hf_fut.result()
+    ec2_fut = _probe_pool.submit(_probe_plate_engine, primary, timeout_sec, not wake)
+    hf_fut = _probe_pool.submit(_probe_plate_engine, fallback, timeout_sec, not wake)
+    ec2_info = ec2_fut.result()
+    hf_info = hf_fut.result()
 
     ec2_up = bool(ec2_info["reachable"])
     hf_up = bool(hf_info["reachable"])
@@ -952,7 +1005,9 @@ async def upload_remote_phone_frame(
 
     raw_bytes = None
     if file:
-        raw_bytes = await file.read()
+        raw_bytes = await file.read(_MAX_UPLOAD_BYTES + 1)
+        if len(raw_bytes) > _MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="Uploaded image exceeds 15 MB limit.")
     elif image_base64:
         clean_b64 = image_base64.split(",")[1] if "," in image_base64 else image_base64
         try:
@@ -964,16 +1019,17 @@ async def upload_remote_phone_frame(
         raise HTTPException(status_code=400, detail="No valid image payload received from phone.")
 
     now_iso = datetime.utcnow().isoformat()
-    latest_remote_frame["image_bytes"] = raw_bytes
-    latest_remote_frame["timestamp"] = now_iso
-    latest_remote_frame["last_heartbeat"] = now_iso
-    latest_remote_frame["stream_state"] = "streaming" if stream_mode == "live_stream" else "connected"
-    latest_remote_frame["stream_mode"] = stream_mode or "snapshot"
-    latest_remote_frame["device_info"] = device_info or "Mobile Phone Camera"
-    if current_user:
-        latest_remote_frame["sender_username"] = current_user.username
-        latest_remote_frame["sender_name"] = current_user.full_name
-    latest_remote_frame["frame_id"] += 1
+    with _frame_lock:
+        latest_remote_frame["image_bytes"] = raw_bytes
+        latest_remote_frame["timestamp"] = now_iso
+        latest_remote_frame["last_heartbeat"] = now_iso
+        latest_remote_frame["stream_state"] = "streaming" if stream_mode == "live_stream" else "connected"
+        latest_remote_frame["stream_mode"] = stream_mode or "snapshot"
+        latest_remote_frame["device_info"] = device_info or "Mobile Phone Camera"
+        if current_user:
+            latest_remote_frame["sender_username"] = current_user.username
+            latest_remote_frame["sender_name"] = current_user.full_name
+        latest_remote_frame["frame_id"] += 1
 
     # Wake up any active MJPEG stream listeners immediately
     with frame_condition:
@@ -1004,6 +1060,7 @@ async def upload_remote_phone_frame(
     # ── Offloaded Snapshot Inference Path (Non-blocking event loop) ──
     b64_preview = f"data:image/jpeg;base64,{base64.b64encode(raw_bytes).decode('utf-8')}"
     latest_remote_frame["preview_base64"] = b64_preview
+    latest_remote_frame["preview_frame_id"] = latest_remote_frame["frame_id"]
 
     inference_result, matching_pass, pass_dict = await run_in_threadpool(
         _process_remote_snapshot_sync, raw_bytes
@@ -1059,17 +1116,16 @@ async def upload_remote_phone_frame(
 
 
 @router.get("/mjpeg-feed")
-def stream_remote_mjpeg():
-    """Real-time MJPEG stream endpoint for smooth zero-lag video playback on the Web ANPR page."""
-    def generate():
+async def stream_remote_mjpeg(request: Request):
+    """Async MJPEG stream endpoint with disconnect detection (does not pin sync worker threads)."""
+    async def generate():
         last_sent_id = -1
         while True:
-            with frame_condition:
-                if latest_remote_frame["frame_id"] == last_sent_id:
-                    frame_condition.wait(timeout=2.0)
+            if await request.is_disconnected():
+                break
+            with _frame_lock:
                 frame_bytes = latest_remote_frame.get("image_bytes")
                 curr_id = latest_remote_frame["frame_id"]
-
             if frame_bytes and curr_id != last_sent_id:
                 last_sent_id = curr_id
                 yield (
@@ -1079,6 +1135,8 @@ def stream_remote_mjpeg():
                     + frame_bytes
                     + b"\r\n"
                 )
+            else:
+                await asyncio.sleep(0.08)
 
     return StreamingResponse(
         generate(),
@@ -1088,10 +1146,15 @@ def stream_remote_mjpeg():
 
 
 @router.get("/remote-frame")
-def get_latest_remote_frame_status(include_preview: bool = True):
+def get_latest_remote_frame_status(include_preview: bool = True, since_frame_id: int = 0):
     """Polling endpoint for laptop dashboard to inspect live camera status and latest detection."""
-    raw_state = latest_remote_frame.get("stream_state") or "disconnected"
-    last_hb = latest_remote_frame.get("last_heartbeat")
+    with _frame_lock:
+        raw_state = latest_remote_frame.get("stream_state") or "disconnected"
+        last_hb = latest_remote_frame.get("last_heartbeat")
+        frame_id = latest_remote_frame["frame_id"]
+        img_bytes = latest_remote_frame.get("image_bytes")
+        cached_preview = latest_remote_frame.get("preview_base64")
+        cached_preview_id = latest_remote_frame.get("preview_frame_id")
     seconds_since = None
     effective_state = raw_state
 
@@ -1112,14 +1175,20 @@ def get_latest_remote_frame_status(include_preview: bool = True):
         effective_state = "disconnected"
 
     preview = None
-    if include_preview and latest_remote_frame.get("image_bytes"):
-        preview = latest_remote_frame.get("preview_base64")
-        if not preview:
-            preview = f"data:image/jpeg;base64,{base64.b64encode(latest_remote_frame['image_bytes']).decode('utf-8')}"
+    should_send_preview = include_preview and img_bytes and not (since_frame_id > 0 and since_frame_id == frame_id)
+    if should_send_preview:
+        if cached_preview and cached_preview_id == frame_id:
+            preview = cached_preview
+        else:
+            preview = f"data:image/jpeg;base64,{base64.b64encode(img_bytes).decode('utf-8')}"
+            with _frame_lock:
+                if latest_remote_frame["frame_id"] == frame_id:
+                    latest_remote_frame["preview_base64"] = preview
+                    latest_remote_frame["preview_frame_id"] = frame_id
 
     return {
-        "has_frame": latest_remote_frame["image_bytes"] is not None,
-        "frame_id": latest_remote_frame["frame_id"],
+        "has_frame": img_bytes is not None,
+        "frame_id": frame_id,
         "timestamp": latest_remote_frame["timestamp"],
         "device_info": latest_remote_frame["device_info"],
         "consumed": latest_remote_frame["consumed"],
@@ -1235,7 +1304,9 @@ def fetch_ip_stream_frame(
             headers={"User-Agent": "VVAS-ANPR-Terminal/2.0"}
         )
         with urllib.request.urlopen(req, timeout=6) as response:
-            image_bytes = response.read()
+            image_bytes = response.read(_MAX_UPLOAD_BYTES + 1)
+            if len(image_bytes) > _MAX_UPLOAD_BYTES:
+                raise HTTPException(status_code=413, detail="IP stream snapshot exceeds 15 MB limit.")
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Failed to fetch snapshot from Phone IP camera ({e}). Ensure phone is on same Wi-Fi.")
 

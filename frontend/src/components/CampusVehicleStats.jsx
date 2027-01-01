@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import API from "../api";
 import { CarIcon, VehicleEntryIcon, QrTicketIcon, ArrowRightIcon, StarIcon } from "./Icons";
 import "./CampusVehicleStats.css";
@@ -46,11 +46,31 @@ export default function CampusVehicleStats({
     }
   };
 
+  const lastTriggerRef = useRef(refreshTrigger);
   useEffect(() => {
-    fetchStats();
-    // Poll every 12 seconds to keep live metrics updated and auto-refresh on new day
-    const interval = setInterval(fetchStats, 12000);
-    return () => clearInterval(interval);
+    let active = true;
+    const runFetch = () => {
+      if (!active || document.hidden) return;
+      fetchStats();
+    };
+    runFetch();
+    const interval = setInterval(runFetch, 12000);
+    const onVis = () => {
+      if (!document.hidden) runFetch();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      active = false;
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (refreshTrigger !== lastTriggerRef.current) {
+      lastTriggerRef.current = refreshTrigger;
+      if (!document.hidden) fetchStats();
+    }
   }, [refreshTrigger]);
 
   const handleKeyDown = (e, callback) => {

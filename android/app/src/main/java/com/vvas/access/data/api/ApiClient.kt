@@ -1,6 +1,7 @@
 package com.vvas.access.data.api
 
 import android.content.Context
+import com.vvas.access.BuildConfig
 import com.vvas.access.data.storage.SessionManager
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -16,9 +17,14 @@ import java.util.concurrent.TimeUnit
 object ApiClient {
     private var apiService: ApiService? = null
     private var currentBaseUrl: String? = null
+    private val ADMIN_USERS_ID_REGEX = Regex(".*/api/admin/users/\\d+$")
+    private val ADMIN_KEYS_ID_REGEX = Regex(".*/api/admin/api-keys/\\d+$")
+    private val RFID_TAGS_ID_REGEX = Regex(".*/api/rfid/tags/\\d+$")
+    private val RFID_JOBS_ID_REGEX = Regex(".*/api/rfid/jobs/\\d+$")
 
     fun getService(context: Context): ApiService {
-        val sessionManager = SessionManager(context)
+        val appCtx = context.applicationContext
+        val sessionManager = SessionManager(appCtx)
         val baseUrl = sessionManager.serverUrl
 
         if (apiService == null || currentBaseUrl != baseUrl) {
@@ -185,7 +191,7 @@ object ApiClient {
                                 put("p_reason", src.optString("rejection_reason", "Rejected by Admin"))
                             }
                         }
-                        path.matches(Regex(".*/api/admin/users/\\d+$")) && original.method.equals("DELETE", true) -> {
+                        path.matches(ADMIN_USERS_ID_REGEX) && original.method.equals("DELETE", true) -> {
                             val uid = path.split("/").lastOrNull()?.toIntOrNull() ?: 0
                             "vvas_delete_user" to JSONObject().apply { put("p_user_id", uid) }
                         }
@@ -199,7 +205,7 @@ object ApiClient {
                                 put("p_created_by", currentUserId)
                             }
                         }
-                        path.matches(Regex(".*/api/admin/api-keys/\\d+$")) && original.method.equals("DELETE", true) -> {
+                        path.matches(ADMIN_KEYS_ID_REGEX) && original.method.equals("DELETE", true) -> {
                             val kid = path.split("/").lastOrNull()?.toIntOrNull() ?: 0
                             "vvas_delete_api_key" to JSONObject().apply { put("p_key_id", kid) }
                         }
@@ -248,7 +254,7 @@ object ApiClient {
                                 put("p_reason", src.optString("reason", "Revoked by Admin"))
                             }
                         }
-                        path.matches(Regex(".*/api/rfid/tags/\\d+$")) && original.method.equals("DELETE", true) -> {
+                        path.matches(RFID_TAGS_ID_REGEX) && original.method.equals("DELETE", true) -> {
                             val tid = path.split("/").lastOrNull()?.toIntOrNull() ?: 0
                             "vvas_delete_rfid_tag" to JSONObject().apply { put("p_tag_id", tid) }
                         }
@@ -276,7 +282,7 @@ object ApiClient {
                                 put("p_block_addr", src.optInt("block_addr", 4))
                             }
                         }
-                        path.matches(Regex(".*/api/rfid/jobs/\\d+$")) && original.method.equals("GET", true) -> {
+                        path.matches(RFID_JOBS_ID_REGEX) && original.method.equals("GET", true) -> {
                             val jid = path.split("/").lastOrNull()?.toIntOrNull() ?: 0
                             "vvas_get_rfid_job" to JSONObject().apply { put("p_job_id", jid) }
                         }
@@ -297,7 +303,7 @@ object ApiClient {
             }
 
             val loggingInterceptor = HttpLoggingInterceptor().apply {
-                level = HttpLoggingInterceptor.Level.BODY
+                level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
             }
 
             val okHttpClient = OkHttpClient.Builder()

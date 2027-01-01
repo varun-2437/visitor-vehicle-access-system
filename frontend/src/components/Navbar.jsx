@@ -5,6 +5,7 @@ import LiveClock from "./LiveClock";
 import OfflineBanner from "./OfflineBanner";
 import vmsLogo from "../assets/vms_logo.svg";
 import API, { resolveApiBaseUrl } from "../api";
+import { getStoredUser, clearStoredSession } from "../utils/authStorage";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../supabaseConfig";
 import {
   getBackendServiceConfig,
@@ -27,7 +28,7 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
 export default function Navbar() {
   const navigate = useNavigate();
   const location = useLocation();
-  const user = JSON.parse(localStorage.getItem("user") || "null");
+  const user = getStoredUser();
   const [dbActive, setDbActive] = useState(null);
   const [backendActive, setBackendActive] = useState(null);
   const [ec2Info, setEc2Info] = useState({ reachable: null, latencyMs: null, configured: true });
@@ -46,7 +47,9 @@ export default function Navbar() {
   const [pwdStatus, setPwdStatus] = useState({ type: "", text: "" });
   const [pwdSaving, setPwdSaving] = useState(false);
 
-  const checkAllServices = async (wake = false) => {
+  const canAutoPollHardware = user?.role === "admin" || user?.role === "guard";
+
+  const checkAllServices = async (wake = false, dbOnly = false) => {
     if (checkingRef.current && !wake) return;
     checkingRef.current = true;
     setCheckingAll(true);
@@ -69,6 +72,16 @@ export default function Navbar() {
       .then((res) => setDbActive(res.ok))
       .catch(() => setDbActive(false));
 
+    if (dbOnly) {
+      await Promise.allSettled([dbPromise]);
+      setLastChecked(
+        new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      );
+      checkingRef.current = false;
+      setCheckingAll(false);
+      return;
+    }
+
     const plateCfg = getPlateReaderServiceConfig();
     const plateHeaders = {};
     if (plateCfg.mode && plateCfg.mode !== "auto") {
@@ -77,7 +90,7 @@ export default function Navbar() {
     }
 
     const backendPromise = fetchWithTimeout(
-      `${base}/api/anpr/network-info${wake ? "?wake=true" : ""}`,
+      `${base}/api/anpr/network-info?include_qr=false${wake ? "&wake=true" : ""}`,
       { headers: plateHeaders },
       netTimeout
     )
@@ -121,21 +134,24 @@ export default function Navbar() {
         setActiveEngine("none");
       });
 
-    const picoPromise = fetchWithTimeout(`${base}/api/anpr/ultrasonic-status`, {}, 5000)
-      .then(async (res) => {
-        if (!res.ok) return setPicoActive(false);
-        const data = await res.json().catch(() => ({}));
-        const bridgeAlive =
-          data.bridge_seconds_ago !== null &&
-          data.bridge_seconds_ago !== undefined &&
-          data.bridge_seconds_ago <= 35;
-        const ultraAlive =
-          data.seconds_ago !== null &&
-          data.seconds_ago !== undefined &&
-          data.seconds_ago <= 35;
-        setPicoActive(Boolean(data.bridge_connected) || bridgeAlive || ultraAlive);
-      })
-      .catch(() => setPicoActive(false));
+    const isVercelBase = base.includes("vercel.app") || (isVercel && base === window.location.origin);
+    const picoPromise = isVercelBase
+      ? Promise.resolve().then(() => setPicoActive(false))
+      : fetchWithTimeout(`${base}/api/anpr/ultrasonic-status`, {}, 5000)
+          .then(async (res) => {
+            if (!res.ok) return setPicoActive(false);
+            const data = await res.json().catch(() => ({}));
+            const bridgeAlive =
+              data.bridge_seconds_ago !== null &&
+              data.bridge_seconds_ago !== undefined &&
+              data.bridge_seconds_ago <= 35;
+            const ultraAlive =
+              data.seconds_ago !== null &&
+              data.seconds_ago !== undefined &&
+              data.seconds_ago <= 35;
+            setPicoActive(Boolean(data.bridge_connected) || bridgeAlive || ultraAlive);
+          })
+          .catch(() => setPicoActive(false));
 
     await Promise.allSettled([dbPromise, backendPromise, picoPromise]);
     setLastChecked(
@@ -146,25 +162,39 @@ export default function Navbar() {
   };
 
   useEffect(() => {
+    const runCheck = () => {
+      if (document.hidden) return;
+      checkAllServices(false, !canAutoPollHardware);
+    };
+    runCheck();
     fetchSharedServiceSettings().then((shared) => {
-      if (shared) {
-        const bMode = shared.backend_mode === "railway" ? "auto" : (shared.backend_mode || "auto");
-        const bUrl = (shared.backend_url || "").includes("up.railway.app") ? "" : (shared.backend_url || "");
-        const pMode = shared.plate_reader_mode || "auto";
-        const pUrl = shared.plate_reader_url || "";
+      if (!shared) return;
+      const curB = getBackendServiceConfig();
+      const curP = getPlateReaderServiceConfig();
+      const bMode = shared.backend_mode === "railway" ? "auto" : (shared.backend_mode || "auto");
+      const bUrl = (shared.backend_url || "").includes("up.railway.app") ? "" : (shared.backend_url || "");
+      const pMode = shared.plate_reader_mode || "auto";
+      const pUrl = shared.plate_reader_url || "";
+      if (curB.mode !== bMode || curB.url !== bUrl) {
         saveBackendServiceConfig(bMode, bUrl, bUrl);
+      }
+      if (curP.mode !== pMode || curP.url !== pUrl) {
         savePlateReaderServiceConfig(pMode, pUrl, pUrl);
       }
-      checkAllServices(false);
     });
-    const onConfigUpdate = () => checkAllServices(false);
+    const onConfigUpdate = () => checkAllServices(false, false);
+    const onVis = () => {
+      if (!document.hidden) runCheck();
+    };
     window.addEventListener("vvas:service-config-updated", onConfigUpdate);
-    const t = setInterval(() => checkAllServices(false), 15000);
+    document.addEventListener("visibilitychange", onVis);
+    const t = setInterval(runCheck, 15000);
     return () => {
       window.removeEventListener("vvas:service-config-updated", onConfigUpdate);
+      document.removeEventListener("visibilitychange", onVis);
       clearInterval(t);
     };
-  }, []);
+  }, [canAutoPollHardware]);
 
   useEffect(() => {
     if (!statusOpen) return;
@@ -179,8 +209,7 @@ export default function Navbar() {
 
   const handleLogout = () => {
     if (window.confirm("Are you sure you want to log out?")) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
+      clearStoredSession();
       navigate("/login");
     }
   };
@@ -337,7 +366,13 @@ export default function Navbar() {
             <div ref={dropdownRef} style={{ position: "relative" }}>
               <button
                 type="button"
-                onClick={() => setStatusOpen((v) => !v)}
+                onClick={() => {
+                  setStatusOpen((v) => {
+                    const next = !v;
+                    if (next && !canAutoPollHardware) checkAllServices(false, false);
+                    return next;
+                  });
+                }}
                 style={{
                   display: "inline-flex",
                   alignItems: "center",

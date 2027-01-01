@@ -53,9 +53,14 @@ def find_pico_port():
     return candidates[0] if candidates else None
 
 
+_HTTP_SESSION = requests.Session()
+_RFID_CACHE = {"ts": 0.0, "uid_to_plate": {}}
+_RFID_CACHE_TTL = 30.0
+
+
 def call_rpc(url, headers, name, payload):
     """Execute a Supabase PostgREST RPC and return parsed JSON."""
-    response = requests.post(
+    response = _HTTP_SESSION.post(
         f"{url}/rest/v1/rpc/{name}",
         headers=headers,
         json=payload,
@@ -68,20 +73,28 @@ def call_rpc(url, headers, name, payload):
 
 
 def lookup_vehicle(url, headers, uid):
-    """Return the plate registered for a given RFID UID, if present."""
+    """Return the plate registered for a given RFID UID (30s in-memory TTL cache)."""
+    now = time.time()
+    cached = _RFID_CACHE["uid_to_plate"]
+    if uid in cached and (now - _RFID_CACHE["ts"]) < _RFID_CACHE_TTL:
+        return cached[uid]
     try:
         tags = call_rpc(url, headers, "vvas_list_rfid_tags", {})
         if not isinstance(tags, list):
-            return None
+            return cached.get(uid)
+        mapping = {}
         for tag in tags:
             if not isinstance(tag, dict):
                 continue
             saved_uid = str(tag.get("tag_uid", "")).strip().upper()
-            if saved_uid == uid:
-                return tag.get("vehicle_number") or None
+            if saved_uid:
+                mapping[saved_uid] = tag.get("vehicle_number") or None
+        _RFID_CACHE["uid_to_plate"] = mapping
+        _RFID_CACHE["ts"] = now
+        return mapping.get(uid)
     except Exception as error:
         print("Vehicle lookup failed:", error, flush=True)
-    return None
+    return cached.get(uid)
 
 
 def post_ultrasonic(backend_url, trigger, distance_cm=None, heartbeat=False):
@@ -90,7 +103,7 @@ def post_ultrasonic(backend_url, trigger, distance_cm=None, heartbeat=False):
     if distance_cm is not None:
         payload["distance_cm"] = distance_cm
     try:
-        r = requests.post(
+        r = _HTTP_SESSION.post(
             f"{backend_url.rstrip('/')}/api/anpr/ultrasonic-trigger",
             json=payload,
             timeout=(2, 4),
@@ -112,7 +125,7 @@ def run_self_test(backend_url, url, headers):
     trig_ok = post_ultrasonic(backend_url, trigger=True, distance_cm=14.2, heartbeat=True)
     print(f"2. Vehicle wake POST /api/anpr/ultrasonic-trigger: {'OK' if trig_ok else 'FAILED'}", flush=True)
 
-    st = requests.get(f"{backend_url.rstrip('/')}/api/anpr/ultrasonic-status", timeout=(3, 5)).json()
+    st = _HTTP_SESSION.get(f"{backend_url.rstrip('/')}/api/anpr/ultrasonic-status", timeout=(3, 5)).json()
     print(f"3. GET /api/anpr/ultrasonic-status: {json.dumps(st)}", flush=True)
 
     # Clear active vehicle flag after trigger check

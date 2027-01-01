@@ -16,7 +16,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
+import android.util.Size
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
@@ -65,6 +68,8 @@ class LiveCameraStreamFragment : Fragment() {
     private var snapRequested = AtomicBoolean(false)
     private var lastFrameSentMillis = 0L
     private var framesSentCount = 0
+    private val jpegBuffer = ByteArrayOutputStream(64 * 1024)
+    private var sessionManager: SessionManager? = null
     private var lastQrScanMillis = 0L
     private var lastQrToken: String? = null
     private var lastQrTokenMillis = 0L
@@ -194,7 +199,13 @@ class LiveCameraStreamFragment : Fragment() {
             it.setSurfaceProvider(binding.cameraPreviewView.surfaceProvider)
         }
 
+        val resolutionSelector = ResolutionSelector.Builder()
+            .setResolutionStrategy(
+                ResolutionStrategy(Size(960, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
+            )
+            .build()
         val imageAnalyzer = ImageAnalysis.Builder()
+            .setResolutionSelector(resolutionSelector)
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .build()
             .also { analysis ->
@@ -300,10 +311,11 @@ class LiveCameraStreamFragment : Fragment() {
             }
             if (scaled != rotated) rotated.recycle()
 
-            ByteArrayOutputStream().use { out ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, jpegQuality, out)
+            synchronized(jpegBuffer) {
+                jpegBuffer.reset()
+                scaled.compress(Bitmap.CompressFormat.JPEG, jpegQuality, jpegBuffer)
                 scaled.recycle()
-                out.toByteArray()
+                jpegBuffer.toByteArray()
             }
         } catch (e: Exception) {
             ByteArray(0)
@@ -428,7 +440,7 @@ class LiveCameraStreamFragment : Fragment() {
                 }
 
                 if (isStreamingActive) {
-                    setUiState(StreamState.STREAMING, "Streaming live as @${SessionManager(ctx).currentUser?.username ?: "cam"}")
+                    setUiState(StreamState.STREAMING, "Streaming live as @${(sessionManager ?: SessionManager(ctx.applicationContext).also { sessionManager = it }).currentUser?.username ?: "cam"}")
                 } else if (currentState == StreamState.CONNECTING || currentState == StreamState.RECONNECTING) {
                     setUiState(StreamState.CONNECTED, "Snapshot sent • Ready")
                 }
@@ -503,7 +515,7 @@ class LiveCameraStreamFragment : Fragment() {
                     ApiClient.getService(ctx).updateStreamStatus(stateStr, deviceName, mode)
                 }
                 if (_binding != null && stateStr == "connected") {
-                    val user = SessionManager(ctx).currentUser?.username ?: "gatecam"
+                    val user = (sessionManager ?: SessionManager(ctx.applicationContext).also { sessionManager = it }).currentUser?.username ?: "gatecam"
                     setUiState(StreamState.CONNECTED, "Connected (@$user) • Ready to stream")
                 }
             } catch (e: Exception) {

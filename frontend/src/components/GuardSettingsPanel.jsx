@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import API, { resolveApiBaseUrl } from "../api";
+import { getStoredUser } from "../utils/authStorage";
 import {
   formatAndValidateServiceHost,
   getBackendServiceConfig,
@@ -85,7 +86,7 @@ export default function GuardSettingsPanel({ setToast }) {
       backendMode === "auto" ? resolveApiBaseUrl() : backendPreview.formattedUrl;
 
     saveBackendServiceConfig(backendMode, backendHost.trim(), backendPreview.formattedUrl);
-    const user = JSON.parse(localStorage.getItem("user") || "null");
+    const user = getStoredUser();
     await saveSharedServiceSettings({
       backend_mode: backendMode,
       backend_url: backendPreview.formattedUrl,
@@ -128,7 +129,7 @@ export default function GuardSettingsPanel({ setToast }) {
     }
 
     savePlateReaderServiceConfig(plateMode, plateHost.trim(), platePreview.formattedUrl);
-    const user = JSON.parse(localStorage.getItem("user") || "null");
+    const user = getStoredUser();
     await saveSharedServiceSettings({
       backend_mode: backendMode,
       backend_url: backendPreview.formattedUrl,

@@ -1,17 +1,17 @@
-import { useState, useRef, useEffect } from "react";
-import { Html5Qrcode } from "html5-qrcode";
+import { useState, useRef, useEffect, useMemo, useDeferredValue, lazy, Suspense } from "react";
 import API, { resolveAssetUrl } from "../api";
 import Navbar from "../components/Navbar";
 import Toast from "../components/Toast";
 import CampusSketchBG from "../components/CampusSketchBG";
 import { formatDateTime, formatTimeOnly, formatPassId, getPresetDateRange } from "../utils/datetime";
 import { exportToCSV } from "../utils/exportCsv";
-import PrintablePassModal from "../components/PrintablePassModal";
 import CampusVehicleStats from "../components/CampusVehicleStats";
-import ANPRScannerSegment from "../components/ANPRScannerSegment";
-import RfidRegistryPanel from "../components/RfidRegistryPanel";
-import PermanentVehiclesPanel from "../components/PermanentVehiclesPanel";
-import GuardSettingsPanel from "../components/GuardSettingsPanel";
+
+const PrintablePassModal = lazy(() => import("../components/PrintablePassModal"));
+const ANPRScannerSegment = lazy(() => import("../components/ANPRScannerSegment"));
+const RfidRegistryPanel = lazy(() => import("../components/RfidRegistryPanel"));
+const PermanentVehiclesPanel = lazy(() => import("../components/PermanentVehiclesPanel"));
+const GuardSettingsPanel = lazy(() => import("../components/GuardSettingsPanel"));
 import {
   KeyboardIcon,
   SearchIcon,
@@ -58,6 +58,7 @@ export default function GuardDashboard() {
   const [action, setAction] = useState("entry");
   const scannerRef = useRef(null);
   const html5QrCodeRef = useRef(null);
+  const fileQrCodeRef = useRef(null);
   const isProcessingScanRef = useRef(false);
   const isVerifyingRef = useRef(false);
 
@@ -239,9 +240,16 @@ export default function GuardDashboard() {
   };
 
   useEffect(() => {
-    fetchPendingGateScans();
-    const timer = setInterval(fetchPendingGateScans, 2500);
-    return () => clearInterval(timer);
+    const tick = () => {
+      if (!document.hidden) fetchPendingGateScans();
+    };
+    tick();
+    const timer = setInterval(tick, 2500);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, []);
 
   const handleResolveGateQr = async (scan, approve) => {
@@ -335,6 +343,7 @@ export default function GuardDashboard() {
     isProcessingScanRef.current = false;
 
     try {
+      const { Html5Qrcode } = await import("html5-qrcode");
       const html5QrCode = new Html5Qrcode("qr-reader");
       html5QrCodeRef.current = html5QrCode;
 
@@ -410,9 +419,12 @@ export default function GuardDashboard() {
     setError("");
     setScanResult(null);
     try {
-      const html5QrCode = new Html5Qrcode("qr-file-helper");
-      const decodedText = await html5QrCode.scanFile(file, true);
-      html5QrCode.clear();
+      const { Html5Qrcode } = await import("html5-qrcode");
+      if (!fileQrCodeRef.current) {
+        fileQrCodeRef.current = new Html5Qrcode("qr-file-helper");
+      }
+      const decodedText = await fileQrCodeRef.current.scanFile(file, true);
+      fileQrCodeRef.current.clear();
       verifyToken(decodedText, 'qr');
     } catch (err) {
       setError("Could not read a valid QR code from that image. Please try another image file.");
@@ -584,52 +596,60 @@ export default function GuardDashboard() {
     }, 100);
   };
 
-  const combinedPasses = (() => {
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+
+  const combinedPasses = useMemo(() => {
     if (statusFilter !== "in_campus" || insideRfidPasses.length === 0) return todayPasses;
-    const existingPlates = new Set(todayPasses.filter((p) => p.status === "in_campus").map((p) => (p.vehicle_number || "").toUpperCase()));
+    const existingPlates = new Set(
+      todayPasses.filter((p) => p.status === "in_campus").map((p) => (p.vehicle_number || "").toUpperCase())
+    );
     const extra = insideRfidPasses.filter((r) => !existingPlates.has((r.vehicle_number || "").toUpperCase()));
     return [...todayPasses, ...extra];
-  })();
+  }, [statusFilter, insideRfidPasses, todayPasses]);
 
-  const filteredPasses = sortData(combinedPasses.filter((p) => {
-    if (statusFilter !== "all" && p.status !== statusFilter) return false;
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase().trim();
-    const passIdStr = formatPassId(p.id).toLowerCase();
-    const rawIdStr = String(p.id || "");
-    return (
-      passIdStr.includes(q) ||
-      rawIdStr.includes(q) ||
-      (p.visitor_name && p.visitor_name.toLowerCase().includes(q)) ||
-      (p.vehicle_number && p.vehicle_number.toLowerCase().includes(q)) ||
-      (p.purpose && p.purpose.toLowerCase().includes(q)) ||
-      (p.resident?.full_name && p.resident.full_name.toLowerCase().includes(q)) ||
-      (p.resident?.flat_number && p.resident.flat_number.toLowerCase().includes(q)) ||
-      (p.status && p.status.toLowerCase().includes(q))
-    );
-  }));
+  const filteredPasses = useMemo(() => {
+    const q = deferredSearchQuery.toLowerCase().trim();
+    return sortData(combinedPasses.filter((p) => {
+      if (statusFilter !== "all" && p.status !== statusFilter) return false;
+      if (!q) return true;
+      const passIdStr = formatPassId(p.id).toLowerCase();
+      const rawIdStr = String(p.id || "");
+      return (
+        passIdStr.includes(q) ||
+        rawIdStr.includes(q) ||
+        (p.visitor_name && p.visitor_name.toLowerCase().includes(q)) ||
+        (p.vehicle_number && p.vehicle_number.toLowerCase().includes(q)) ||
+        (p.purpose && p.purpose.toLowerCase().includes(q)) ||
+        (p.resident?.full_name && p.resident.full_name.toLowerCase().includes(q)) ||
+        (p.resident?.flat_number && p.resident.flat_number.toLowerCase().includes(q)) ||
+        (p.status && p.status.toLowerCase().includes(q))
+      );
+    }));
+  }, [combinedPasses, statusFilter, deferredSearchQuery, sortOrder]);
 
-  const filteredLogs = sortData(todayLogs.filter((log) => {
-    if (actionFilter !== "all" && log.action !== actionFilter) return false;
-    if (methodFilter !== "all" && (log.access_method || "qr") !== methodFilter) return false;
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase().trim();
-    const passIdStr = log.visitor_pass?.id ? formatPassId(log.visitor_pass.id).toLowerCase() : "";
-    const rawPassIdStr = log.visitor_pass?.id ? String(log.visitor_pass.id) : "";
-    return (
-      passIdStr.includes(q) ||
-      rawPassIdStr.includes(q) ||
-      (log.action && log.action.toLowerCase().includes(q)) ||
-      (log.visitor_pass?.vehicle_number && log.visitor_pass.vehicle_number.toLowerCase().includes(q)) ||
-      (log.visitor_pass?.visitor_name && log.visitor_pass.visitor_name.toLowerCase().includes(q)) ||
-      (log.visitor_pass?.resident?.full_name && log.visitor_pass.resident.full_name.toLowerCase().includes(q)) ||
-      (log.visitor_pass?.resident?.flat_number && log.visitor_pass.resident.flat_number.toLowerCase().includes(q)) ||
-      (log.guard?.full_name && log.guard.full_name.toLowerCase().includes(q))
-    );
-  }));
+  const filteredLogs = useMemo(() => {
+    const q = deferredSearchQuery.toLowerCase().trim();
+    return sortData(todayLogs.filter((log) => {
+      if (actionFilter !== "all" && log.action !== actionFilter) return false;
+      if (methodFilter !== "all" && (log.access_method || "qr") !== methodFilter) return false;
+      if (!q) return true;
+      const passIdStr = log.visitor_pass?.id ? formatPassId(log.visitor_pass.id).toLowerCase() : "";
+      const rawPassIdStr = log.visitor_pass?.id ? String(log.visitor_pass.id) : "";
+      return (
+        passIdStr.includes(q) ||
+        rawPassIdStr.includes(q) ||
+        (log.action && log.action.toLowerCase().includes(q)) ||
+        (log.visitor_pass?.vehicle_number && log.visitor_pass.vehicle_number.toLowerCase().includes(q)) ||
+        (log.visitor_pass?.visitor_name && log.visitor_pass.visitor_name.toLowerCase().includes(q)) ||
+        (log.visitor_pass?.resident?.full_name && log.visitor_pass.resident.full_name.toLowerCase().includes(q)) ||
+        (log.visitor_pass?.resident?.flat_number && log.visitor_pass.resident.flat_number.toLowerCase().includes(q)) ||
+        (log.guard?.full_name && log.guard.full_name.toLowerCase().includes(q))
+      );
+    }));
+  }, [todayLogs, actionFilter, methodFilter, deferredSearchQuery, sortOrder]);
 
-  const displayedPasses = filteredPasses.slice(0, visiblePassesCount);
-  const displayedLogs = filteredLogs.slice(0, visibleLogsCount);
+  const displayedPasses = useMemo(() => filteredPasses.slice(0, visiblePassesCount), [filteredPasses, visiblePassesCount]);
+  const displayedLogs = useMemo(() => filteredLogs.slice(0, visibleLogsCount), [filteredLogs, visibleLogsCount]);
 
   return (
     <>
@@ -976,12 +996,14 @@ export default function GuardDashboard() {
 
         {/* Tab: Automated Number Plate Recognition (ANPR Model) */}
         {activeTab === "anpr" && (
-          <ANPRScannerSegment
-            onLogComplete={fetchTodayData}
-            setToast={setToast}
-            setPrintPass={setPrintPass}
-            defaultAction={action}
-          />
+          <Suspense fallback={<p className="empty-state">Loading ANPR terminal...</p>}>
+            <ANPRScannerSegment
+              onLogComplete={fetchTodayData}
+              setToast={setToast}
+              setPrintPass={setPrintPass}
+              defaultAction={action}
+            />
+          </Suspense>
         )}
 
         {/* Tab 2: Today's Approved Visitor Passes */}
@@ -1186,15 +1208,21 @@ export default function GuardDashboard() {
         )}
 
         {activeTab === "rfid" && (
-          <RfidRegistryPanel canManage={false} onLogUpdate={fetchTodayData} />
+          <Suspense fallback={<p className="empty-state">Loading RFID registry...</p>}>
+            <RfidRegistryPanel canManage={false} onLogUpdate={fetchTodayData} />
+          </Suspense>
         )}
 
         {activeTab === "permanent" && (
-          <PermanentVehiclesPanel isAdmin={false} onChanged={fetchTodayData} setToast={setToast} />
+          <Suspense fallback={<p className="empty-state">Loading permanent vehicles...</p>}>
+            <PermanentVehiclesPanel isAdmin={false} onChanged={fetchTodayData} setToast={setToast} />
+          </Suspense>
         )}
 
         {activeTab === "settings" && (
-          <GuardSettingsPanel setToast={setToast} />
+          <Suspense fallback={<p className="empty-state">Loading settings...</p>}>
+            <GuardSettingsPanel setToast={setToast} />
+          </Suspense>
         )}
 
         {/* Tab 3: Today's Entry / Exit Activity Logs */}
@@ -1429,11 +1457,13 @@ export default function GuardDashboard() {
 
       {/* Printable Pass Modal (Formatted for Printing & PDF Export) */}
       {printPass && (
-        <PrintablePassModal
-          pass={printPass}
-          onClose={() => setPrintPass(null)}
-          onMarkExit={handleMarkExit}
-        />
+        <Suspense fallback={null}>
+          <PrintablePassModal
+            pass={printPass}
+            onClose={() => setPrintPass(null)}
+            onMarkExit={handleMarkExit}
+          />
+        </Suspense>
       )}
     </>
   );

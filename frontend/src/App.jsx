@@ -1,6 +1,6 @@
-import { useEffect, lazy, Suspense } from "react";
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import API from "./api";
+import { getStoredToken, getStoredUser } from "./utils/authStorage";
 import ProtectedRoute from "./components/ProtectedRoute";
 import LoadingScreen from "./components/LoadingScreen";
 
@@ -11,8 +11,8 @@ const GuardDashboard = lazy(() => import("./pages/GuardDashboard"));
 const PhoneCameraStream = lazy(() => import("./pages/PhoneCameraStream"));
 
 function HomeRedirect() {
-  const token = localStorage.getItem("token");
-  const user = JSON.parse(localStorage.getItem("user") || "null");
+  const token = getStoredToken();
+  const user = getStoredUser();
 
   if (!token || !user) {
     return <Navigate to="/login" replace />;
@@ -33,17 +33,6 @@ function HomeRedirect() {
 }
 
 function App() {
-  useEffect(() => {
-    // Initialize CSRF token on app load and persist in sessionStorage
-    API.get("/api/csrf-token")
-      .then((res) => {
-        if (res.data?.csrf_token) {
-          sessionStorage.setItem("csrf_token", res.data.csrf_token);
-        }
-      })
-      .catch((err) => console.error("Failed to fetch CSRF token:", err));
-  }, []);
-
   return (
     <BrowserRouter>
       <Suspense fallback={<LoadingScreen message="Loading page..." />}>

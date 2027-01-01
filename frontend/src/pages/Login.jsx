@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import API from "../api";
+import { getStoredToken, getStoredUser, setStoredToken, setStoredUser } from "../utils/authStorage";
 import ThemeToggle from "../components/ThemeToggle";
 import CampusSketchBG from "../components/CampusSketchBG";
 import LoadingScreen from "../components/LoadingScreen";
@@ -18,8 +19,8 @@ export default function Login() {
 
   // Auto-redirect if user is already logged in
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    const user = JSON.parse(localStorage.getItem("user") || "null");
+    const token = getStoredToken();
+    const user = getStoredUser();
     if (token && user?.role) {
       const dashboardMap = {
         admin: "/admin",
@@ -64,12 +65,12 @@ export default function Login() {
       // Login to get token
       const loginRes = await API.post("/api/auth/login", { username: username.trim(), password });
       const token = loginRes.data.access_token;
-      localStorage.setItem("token", token);
+      setStoredToken(token);
 
       // Fetch user profile
       const profileRes = await API.get("/api/auth/me");
       const user = profileRes.data;
-      localStorage.setItem("user", JSON.stringify(user));
+      setStoredUser(user);
 
       // Show smooth loading transition overlay before navigating
       setRedirectMessage(`Welcome back, ${user.full_name}! Launching ${user.role.toUpperCase()} Console...`);
