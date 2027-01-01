@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import API from "../api";
+import API, { resolveApiBaseUrl } from "../api";
 import { formatDateTime, formatPassId } from "../utils/datetime";
 import { exportToCSV } from "../utils/exportCsv";
 import { downscaleImageFile } from "../utils/imageResize";
@@ -667,13 +667,13 @@ export default function ANPRScannerSegment({
           {/* ── Option 1: Mobile App Live Feed / Wireless Phone Camera ── */}
           {inputMode === "phone_qr" && (
             <div>
-              {/* Live Feed Preview Box: real-time MJPEG stream when streaming, else snapshot preview */}
-              {(remoteFrameStatus?.stream_state === "streaming" || (remoteFrameStatus?.has_frame && remoteFrameStatus?.preview_base64)) ? (
+              {/* Live Feed Preview Box: real-time MJPEG stream on EC2/Mac backend, else snapshot preview */}
+              {((remoteFrameStatus?.stream_state === "streaming" && !resolveApiBaseUrl().includes("vercel.app")) || (remoteFrameStatus?.has_frame && remoteFrameStatus?.preview_base64)) ? (
                 <div className="anpr-live-feed-box">
                   <img
                     src={
-                      remoteFrameStatus?.stream_state === "streaming"
-                        ? `${(API.defaults.baseURL || "").replace(/\/+$/, "")}/api/anpr/mjpeg-feed`
+                      remoteFrameStatus?.stream_state === "streaming" && !resolveApiBaseUrl().includes("vercel.app")
+                        ? `${resolveApiBaseUrl().replace(/\/+$/, "")}/api/anpr/mjpeg-feed`
                         : remoteFrameStatus.preview_base64
                     }
                     alt="Live Mobile Gate Camera Feed"

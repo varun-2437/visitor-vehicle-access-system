@@ -12,8 +12,8 @@ android {
         applicationId = "com.vvas.access"
         minSdk = 24
         targetSdk = 37
-        versionCode = 44
-        versionName = "1.42.0"
+        versionCode = 45
+        versionName = "1.43.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

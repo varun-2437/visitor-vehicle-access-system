@@ -4,6 +4,7 @@ import {
   getSharedServiceSettings,
   invokePlateReader,
   normalizePlateString,
+  parseIncomingPayload,
   resolvePlateReaderEndpoints,
 } from "./_shared.js";
 
@@ -13,45 +14,6 @@ export const config = {
   },
 };
 
-function readRawBody(req) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    req.on("data", (c) => chunks.push(c));
-    req.on("end", () => resolve(Buffer.concat(chunks)));
-    req.on("error", reject);
-  });
-}
-
-function parseMultipart(buffer, boundary) {
-  const fields = {};
-  let fileBuffer = null;
-  const sep = Buffer.from(`--${boundary}`);
-  let pos = buffer.indexOf(sep);
-  while (pos !== -1) {
-    const next = buffer.indexOf(sep, pos + sep.length);
-    if (next === -1) break;
-    let part = buffer.subarray(pos + sep.length, next);
-    if (part.subarray(0, 2).toString() === "\r\n") part = part.subarray(2);
-    if (part.subarray(part.length - 2).toString() === "\r\n") part = part.subarray(0, part.length - 2);
-    const headerEnd = part.indexOf(Buffer.from("\r\n\r\n"));
-    if (headerEnd !== -1) {
-      const headersStr = part.subarray(0, headerEnd).toString("utf8");
-      const content = part.subarray(headerEnd + 4);
-      const nameMatch = headersStr.match(/name="([^"]+)"/);
-      const isFile = /filename="/.test(headersStr);
-      if (nameMatch) {
-        if (isFile) {
-          fileBuffer = content;
-        } else {
-          fields[nameMatch[1]] = content.toString("utf8");
-        }
-      }
-    }
-    pos = next;
-  }
-  return { fields, fileBuffer };
-}
-
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
@@ -60,37 +22,7 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ detail: "Method not allowed" });
 
   const startTime = Date.now();
-  const rawBody = await readRawBody(req);
-  const contentType = String(req.headers["content-type"] || "");
-
-  let fields = {};
-  let imageBuffer = null;
-
-  if (contentType.includes("multipart/form-data")) {
-    const bMatch = contentType.match(/boundary=(?:"([^"]+)"|([^;\s]+))/i);
-    const boundary = bMatch?.[1] || bMatch?.[2];
-    if (boundary) {
-      const parsed = parseMultipart(rawBody, boundary);
-      fields = parsed.fields;
-      imageBuffer = parsed.fileBuffer;
-    }
-  } else if (contentType.includes("application/json")) {
-    try {
-      fields = JSON.parse(rawBody.toString("utf8") || "{}");
-    } catch {
-      fields = {};
-    }
-  } else if (contentType.includes("application/x-www-form-urlencoded")) {
-    const params = new URLSearchParams(rawBody.toString("utf8"));
-    for (const [k, v] of params.entries()) fields[k] = v;
-  }
-
-  if (!imageBuffer && fields.image_base64) {
-    const b64 = String(fields.image_base64).includes(",")
-      ? String(fields.image_base64).split(",")[1]
-      : String(fields.image_base64);
-    imageBuffer = Buffer.from(b64, "base64");
-  }
+  const { fields, imageBuffer } = await parseIncomingPayload(req);
 
   let detectedPlate = "";
   let confidence = 0.0;

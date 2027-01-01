@@ -240,15 +240,28 @@ class CreatePassBottomSheet(
                     binding.tvAnprSuccessBadge.visibility = View.VISIBLE
                     Toast.makeText(requireContext(), "Plate $cleanPlate detected!", Toast.LENGTH_SHORT).show()
                 } else {
+                    val rawMsg = anprResponse.message.trim()
+                    val isInactive = rawMsg.isBlank() ||
+                        rawMsg.contains("unreachable", true) ||
+                        rawMsg.contains("paused", true) ||
+                        rawMsg.contains("sleeping", true) ||
+                        rawMsg.contains("not active", true)
+                    val displayMsg = if (isInactive) {
+                        "ANPR is not active right now. Start the ANPR engine or enter the plate manually."
+                    } else rawMsg
                     Toast.makeText(
                         requireContext(),
-                        anprResponse.message.ifBlank { "No plate recognized in image." },
+                        displayMsg,
                         Toast.LENGTH_LONG
                     ).show()
                 }
             } catch (e: Exception) {
                 context?.let {
-                    Toast.makeText(it, "ANPR Error: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        it,
+                        "ANPR is not active right now. Enter plate manually or check System Health.",
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             } finally {
                 if (_binding != null) {
@@ -264,15 +277,11 @@ class CreatePassBottomSheet(
 
         binding.btnSubmitCreatePass.setOnClickListener {
             val visitorName = binding.etVisitorName.text.toString().trim()
-            val purpose = binding.etPurpose.text.toString().trim()
+            val purpose = binding.etPurpose.text.toString().trim().ifEmpty { "Visitor Access" }
             val vehicleNumber = binding.etVehicleNumber.text.toString().trim().ifBlank { null }
 
             if (visitorName.isEmpty()) {
                 binding.etVisitorName.error = "Visitor Name is required"
-                return@setOnClickListener
-            }
-            if (purpose.isEmpty()) {
-                binding.etPurpose.error = "Purpose of visit is required"
                 return@setOnClickListener
             }
 

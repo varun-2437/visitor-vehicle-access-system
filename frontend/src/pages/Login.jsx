@@ -208,18 +208,6 @@ export default function Login() {
                 <>
                   <span className="spinner"></span>Signing in...
                 </>
-              ) : signupData.role === "other" ? (
-                <div className="form-group">
-                  <label>
-                    Role / Description <span style={{ color: "var(--text-muted)", fontSize: "0.8rem", fontWeight: "normal" }}>(Optional)</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={signupData.flat_number}
-                    onChange={(e) => setSignupData({ ...signupData, flat_number: e.target.value })}
-                    placeholder="e.g. Vendor, Alumni, Guest"
-                  />
-                </div>
               ) : (
                 "Sign In"
               )}
@@ -324,7 +312,7 @@ export default function Login() {
                   <option value="other">Other</option>
                 </select>
               </div>
-              {signupData.role === "parent" || signupData.role === "resident" ? (
+              {signupData.role === "parent" || signupData.role === "student" || signupData.role === "resident" ? (
                 <div className="form-group">
                   <label>
                     Student Name / Roll No <span style={{ color: "var(--primary)", fontWeight: "bold" }}>*</span>
@@ -382,18 +370,6 @@ export default function Login() {
                 <>
                   <span className="spinner"></span>Requesting Account...
                 </>
-              ) : signupData.role === "other" ? (
-                <div className="form-group">
-                  <label>
-                    Role / Description <span style={{ color: "var(--text-muted)", fontSize: "0.8rem", fontWeight: "normal" }}>(Optional)</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={signupData.flat_number}
-                    onChange={(e) => setSignupData({ ...signupData, flat_number: e.target.value })}
-                    placeholder="e.g. Vendor, Alumni, Guest"
-                  />
-                </div>
               ) : (
                 "Create Account & Request Approval"
               )}

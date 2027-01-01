@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import API from "../api";
 import { downscaleImageFile } from "../utils/imageResize";
+import { formatAnprErrorMessage } from "../utils/serviceConfig";
 import {
   CameraIcon,
   VideoIcon,
@@ -200,8 +201,8 @@ export default function PhoneCameraStream() {
     } catch (err) {
       stopPhoneProgress();
       setAnprProgress(null);
-      const errDetail = err.response?.data?.detail || err.message;
-      setStatusMessage("Upload failed: " + errDetail);
+      const errDetail = formatAnprErrorMessage(err);
+      setStatusMessage(errDetail);
       setStatusType("error");
       setServerConnected(false);
     } finally {
@@ -311,7 +312,7 @@ export default function PhoneCameraStream() {
     } catch (err) {
       stopPhoneProgress();
       setAnprProgress(null);
-      setStatusMessage("Transmit failed: " + (err.response?.data?.detail || err.message));
+      setStatusMessage(formatAnprErrorMessage(err));
       setStatusType("error");
     } finally {
       setTransmitting(false);

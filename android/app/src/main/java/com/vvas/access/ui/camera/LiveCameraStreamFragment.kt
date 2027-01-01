@@ -472,7 +472,7 @@ class LiveCameraStreamFragment : Fragment() {
                         val errMsg = if (e is java.net.SocketTimeoutException) {
                             "Timed out waiting for ANPR — engine may be waking; tap Snap again"
                         } else {
-                            "Scan failed — check System Health & tap Snap again"
+                            "ANPR is not active right now — check System Health & tap Snap"
                         }
                         binding.tvAnprProgressStage.text = errMsg
                         binding.tvAnprProgressPct.text = "Retry"
