@@ -1,54 +1,49 @@
-# Smart Visitor Vehicle Access System
+# Smart Visitor Vehicle Access System (VVAS)
 
-Camera-based visitor vehicle access system with automatic plate recognition (ANPR) and QR-based digital approval workflow.
-
----
-
-## 🔑 Default Credentials
-
-The system seeds a default Admin account on startup. Additional users can be created from the Admin Dashboard.
-
-| Role | Username | Password | Notes / Dashboard Route |
-|------|----------|----------|-------------------------|
-| **Admin** | `admin` | `admin123` | Full access (`/admin`) — User management & access logs |
-| **Resident** | `varun` | `pass123` | Resident access (`/resident`) — Generate visitor QR passes |
-| **Security Guard** | `guard1` | `pass123` | Guard access (`/guard`) — Camera/manual QR scanner |
+Campus visitor and permanent vehicle access control system combining **ANPR (YOLO11l + TrOCR)**, **QR Gate Passes**, **RFID / Ultrasonic Gate Hardware**, a **React Web Portal**, and a **native Android App**.
 
 ---
 
-## 🚀 Running the Application
+## Live Deployments & App
 
-### 1. Backend (FastAPI)
+- **Web Dashboard (Vercel):** https://visitor-vehicle-access-system.vercel.app
+- **Android App (`v1.42.0`):** https://github.com/varun-2437/visitor-vehicle-access-system/raw/main/android/releases/vvas-app-v1.42.0.apk
+- **EC2 Backend / ANPR *(when EC2 is running)*:** `https://api.fluffywoofminion.shop` / `https://anpr.fluffywoofminion.shop`
+- **ANPR Backup (Hugging Face Space):** https://varun-77-vvas-plate-reader.hf.space
+
+---
+
+## Default Credentials
+
+| Role | Username | Password | Dashboard Route |
+| :--- | :--- | :--- | :--- |
+| **Admin** | `admin` | `admin123` | `/admin` — Users, API keys, RFID, Permanent Vehicles & Scan Images |
+| **Parent** | `varun` | `pass123` | `/parent` — Visitor QR passes (with ANPR scan) & Permanent Vehicle |
+| **Faculty** | — | — | `/faculty` — Passes & Permanent Vehicle with RFID fallback |
+| **Security Guard** | `guard1` | `pass123` | `/guard` — QR Scanner, ANPR Camera, RFID & Service Settings |
+
+---
+
+## System Architecture
+
+- **Frontend & Serverless Fallback (`frontend/`):** React + Vite on Vercel, plus Vercel Serverless endpoints (`/api/anpr/detect-plate`, `/api/anpr/network-info`, `/api/anpr/service-config`, `/api/anpr/ultrasonic-status`) for `$0/month` 24/7 operation.
+- **Database & Shared Settings:** Supabase PostgreSQL (`vvas-campus-access`) storing users, passes, access logs, permanent vehicles, RFID tags, ANPR scan samples, and synced `system_settings`.
+- **Backend API (`backend/`):** Python FastAPI + Uvicorn (runs on AWS EC2 `m7i-flex.large` or local Mac for live GateCam streaming & hardware bridge).
+- **ANPR Engine (`plate-reader/`):** YOLO11l plate detector + TrOCR character recognition, running locally on EC2 (`127.0.0.1:7860`) with automatic failover to Hugging Face Space.
+- **Mobile (`android/`):** Native Kotlin Android client supporting Parent, Student, Faculty, Guard, GateCam, and Admin workflows.
+- **Hardware (`hardware_pico/`):** Raspberry Pi Pico + RC522 RFID + ultrasonic sensor + servo gate trigger.
+
+---
+
+## Local Development
+
 ```bash
-# Activate virtual environment
-source venv/bin/activate   # On macOS/Linux
-# venv\Scripts\activate    # On Windows
+# 1. Backend (:8000)
+cd backend && python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt && uvicorn main:app --host 0.0.0.0 --port 8000
 
-# Start backend server
-cd backend
-uvicorn main:app --port 8000 --reload
+# 2. Frontend (:5173)
+cd frontend && npm install && npm run dev -- --host --port 5173
 ```
-- **Backend API URL:** `http://localhost:8000`
-- **Interactive API Docs (Swagger):** `http://localhost:8000/docs`
 
-### 2. Frontend (React + Vite)
-```bash
-cd frontend
-npm run dev
-```
-- **Frontend App URL:** `http://localhost:5173`
-
----
-
-## 🏗️ Project Architecture
-
-- **Backend:** FastAPI (Python), SQLite database with SQLAlchemy ORM, Bcrypt password hashing, JWT authentication.
-- **Frontend:** React + Vite, CSS dark theme, Camera QR scanner via `html5-qrcode`.
-- **ANPR AI Engine:** FCOS plate detector + Multi-OCR Consensus (LPRNet + Tesseract + EasyOCR).
-
----
-
-## 📖 Documentation
-- [`progress.md`](progress.md) — Comprehensive living context & technical decision log
-- [`Total_progress.md`](Total_progress.md) — Executive progress summary
-
+See [`EC2_RESTART_GUIDE.md`](EC2_RESTART_GUIDE.md) for pausing/starting AWS EC2 and [`RUN_COMMANDS.md`](RUN_COMMANDS.md) for Mac/Pico quick commands.

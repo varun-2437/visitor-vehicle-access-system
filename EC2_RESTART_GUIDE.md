@@ -1,130 +1,56 @@
-# EC2 ANPR Server — Pause & Restart Guide
+# EC2 Server — Pause & Restart Guide
 
-This guide explains how to **Stop (pause)**, **Start (restart)**, and verify your AWS EC2 ANPR server.
+Guide to **Stop (pause)** and **Start (restart)** your all-in-one AWS EC2 server (**FastAPI Backend + YOLO11l/TrOCR Plate Reader + Cloudflare Tunnel**).
 
 | Setting | Value |
-| --- | --- |
-| **Instance** | `i-0fac13d8767b1bb57` (`VVAS`) |
+| :--- | :--- |
+| **Instance** | `i-0e1d29711e65fc0de` (`VVAS - COMPLETE`) |
 | **Region** | `ap-southeast-2` (Sydney) |
-| **Instance Type** | `t3.small` (port `80`) |
-| **Auto-Start Service** | `vvas-plate-reader.service` (`systemd`, starts on boot) |
-| **While Stopped (Fallback)** | Railway automatically fails over to `PLATE_READER_FALLBACK_URL` (`https://varun-77-vvas-plate-reader.hf.space`) |
+| **Instance Type** | `m7i-flex.large` (2 vCPU, 8 GiB RAM, 30 GiB gp3) |
+| **Auto-Start Services** | `vvas-plate-reader` (`:7860`), `vvas-backend` (`:8000`), `cloudflared` |
+| **Fixed HTTPS Domains** | `https://api.fluffywoofminion.shop` & `https://anpr.fluffywoofminion.shop` |
+| **While Stopped Fallback** | **Vercel Serverless + Hugging Face Space** (`Auto` mode, `$0/month`) |
 
 ---
 
-## 1. Pausing the EC2 VM (to save credits)
+## 1. Pausing EC2 (to save AWS credits)
 
-**Option A — Mac Terminal** *(uses your `aws login` session; re-run `aws login` if expired)*:
-```bash
-aws ec2 stop-instances --instance-ids i-0fac13d8767b1bb57 --region ap-southeast-2
-```
-
-**Option B — AWS Console:**
-1. Open **AWS Console → EC2 → Instances**.
-2. Select **`i-0fac13d8767b1bb57 (VVAS)`**.
-3. Click **Instance state → Stop instance**.
-
-> **Note:** Compute billing drops to **$0/hr** while stopped (only the 20 GiB EBS volume stays active). Because `PLATE_READER_FALLBACK_URL` is configured on Railway, ANPR requests automatically fall back to Hugging Face while EC2 is stopped.
-
----
-
-## 2. Restarting the EC2 VM
-
-**Option A — Mac Terminal (starts VM, waits until running, prints new Public IPv4):**
-```bash
-aws ec2 start-instances --instance-ids i-0fac13d8767b1bb57 --region ap-southeast-2 && aws ec2 wait instance-running --instance-ids i-0fac13d8767b1bb57 --region ap-southeast-2 && aws ec2 describe-instances --instance-ids i-0fac13d8767b1bb57 --region ap-southeast-2 --query "Reservations[0].Instances[0].PublicIpAddress" --output text
-```
-
-**Option B — AWS Console:**
-1. In **EC2 → Instances**, select **`i-0fac13d8767b1bb57 (VVAS)`** and click **Instance state → Start instance**.
-2. Wait ~30–45 seconds until **Instance state** is **Running**, then copy the **Public IPv4 address**.
-
-No SSH or manual `nohup` command is required — **`vvas-plate-reader.service` starts automatically on boot**. Wait ~15 seconds for Python and the ANPR models to load, then check from your Mac:
-```bash
-curl -sI -m 10 http://<NEW_PUBLIC_IPV4>/ | head -n 5
-```
-Expected output starts with `HTTP/1.1 200 OK`.
-
-> **Why the IP changes:** Stopping and starting an EC2 instance assigns a new Public IPv4 unless you attach an Elastic IP (an Elastic IP attached to a *stopped* instance carries a small idle hourly fee, so updating Railway below keeps stopped cost minimal).
-
----
-
-## 3. Update Railway (if the Public IPv4 changed)
-
-**Option A — Railway Dashboard:**
-1. Open **Railway → `visitor-vehicle-access-system` → `production` → Variables**.
-2. Update **`PLATE_READER_URL`** to:
-   ```text
-   http://<NEW_PUBLIC_IPV4>/api/v1/plates
+1. Open **AWS Console → EC2 → Instances**, select **`i-0e1d29711e65fc0de (VVAS - COMPLETE)`**, and click **Instance state → Stop instance** *(or run via CLI)*:
+   ```bash
+   aws ec2 stop-instances --instance-ids i-0e1d29711e65fc0de --region ap-southeast-2
    ```
-3. Keep **`PLATE_READER_FALLBACK_URL`** untouched as your Hugging Face Space backup.
-
-**Option B — Mac Terminal (`railway` CLI):**
-```bash
-railway variable set PLATE_READER_URL=http://<NEW_PUBLIC_IPV4>/api/v1/plates -p e2c73d21-ae85-41d0-a14b-fd0fdb4b9ada -s 1305af09-9d5e-44c4-bcc4-f93f62cbcef7 -e production
-```
-
-Wait ~30 seconds for Railway to redeploy, then verify end-to-end:
-- **Dashboard:** Open https://visitor-vehicle-access-system.vercel.app → click **`● X/5 Online`** in the top bar → click **`↻ Refresh / Wake`** → confirm **`ANPR Model (YOLO11l + TrOCR)` → `Ready`**.
-- **Terminal:**
-  ```bash
-  curl -s https://visitor-vehicle-access-system-production.up.railway.app/api/anpr/network-info
-  ```
-  Confirm `"plate_reader_reachable": true`.
+2. In **Guard Console → Settings**, keep **Backend API Service** on **`Auto (LAN / Vercel)`** so Web and Android continue scanning plates via Vercel Serverless + Hugging Face while EC2 is off.
 
 ---
 
-## 4. Health Check, Logs & Updating EC2 Code (optional)
+## 2. Starting EC2 (Zero IP Setup Needed)
 
-- **Test a sample plate from your Mac (run from repo root):**
-  ```bash
-  curl -s -F "photo=@data/sample_plates/01 - Car close-up.jpg" http://<NEW_PUBLIC_IPV4>/api/v1/plates
-  ```
-- **On EC2 (via EC2 Instance Connect or SSH):**
-  ```bash
-  # Check systemd service status
-  sudo systemctl status vvas-plate-reader --no-pager
-
-  # View live server logs (Ctrl+C to exit)
-  sudo journalctl -u vvas-plate-reader -f
-
-  # Test a sample plate directly on EC2
-  curl -s -F "photo=@/home/ubuntu/visitor-vehicle-access-system/data/sample_plates/01 - Car close-up.jpg" http://localhost/api/v1/plates
-
-  # Pull latest plate-reader code updates and restart the service
-  cd ~/visitor-vehicle-access-system && git pull && sudo systemctl restart vvas-plate-reader
-  ```
+1. Open **AWS Console → EC2 → Instances**, select **`i-0e1d29711e65fc0de`**, and click **Instance state → Start instance** *(or run via CLI)*:
+   ```bash
+   aws ec2 start-instances --instance-ids i-0e1d29711e65fc0de --region ap-southeast-2
+   ```
+2. Wait ~30–45 seconds. All three `systemd` services boot automatically and reconnect `cloudflared`, so **no IP, DNS, or Elastic IP updates are needed**:
+   ```bash
+   curl -s https://api.fluffywoofminion.shop/
+   curl -s https://api.fluffywoofminion.shop/api/anpr/network-info
+   ```
+3. To route all traffic (including Live GateCam & Pico bridge) through EC2, open **Guard Console → Settings** (Web or Android) and select **AWS EC2** (`https://api.fluffywoofminion.shop`).
 
 ---
 
-<details>
-<summary><strong>5. Systemd Service Reference (already configured on EC2)</strong></summary>
+## 3. Maintenance & Logs (via SSH)
 
-Unit file at `/etc/systemd/system/vvas-plate-reader.service`:
-
-```ini
-[Unit]
-Description=VVAS Plate Reader (YOLO11l + TrOCR)
-After=network.target
-
-[Service]
-Type=simple
-User=root
-WorkingDirectory=/home/ubuntu/visitor-vehicle-access-system/plate-reader
-Environment=PLATE_READER_HOST=0.0.0.0
-Environment=PORT=80
-ExecStart=/home/ubuntu/visitor-vehicle-access-system/plate-reader/.venv/bin/python app.py
-Restart=always
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-```
-
-If you ever recreate this VM, write that unit file and run:
 ```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now vvas-plate-reader
-```
+# Connect to EC2 (replace <PUBLIC_IP> with current instance IP from AWS Console)
+ssh -i "/Users/murugeshvarun/Downloads/vvas main.pem" ubuntu@<PUBLIC_IP>
 
-</details>
+# Check all 3 services
+sudo systemctl status vvas-plate-reader vvas-backend cloudflared --no-pager
+
+# Follow logs
+sudo journalctl -u vvas-backend -u vvas-plate-reader -f
+
+# Pull latest repo updates & restart
+cd ~/visitor-vehicle-access-system && git pull --ff-only origin main
+sudo systemctl restart vvas-plate-reader vvas-backend
+```
